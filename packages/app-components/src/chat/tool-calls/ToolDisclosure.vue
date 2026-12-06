@@ -75,7 +75,7 @@ const chevronLabel = computed(() =>
 
 <style scoped>
 .tool-line {
-  --tl-gutter: 20px;
+  --tl-gutter: var(--tool-row-line-height);
   --tl-gap: var(--space-2);
   --tl-indent: calc(var(--tl-gutter) + var(--tl-gap));
   transition: margin-top var(--duration-base) var(--ease-out);
@@ -92,15 +92,19 @@ const chevronLabel = computed(() =>
   gap: var(--tl-gap);
   width: 100%;
   min-height: var(--tl-gutter);
-  color: var(--color-text-muted);
+  color: var(--color-text-faint);
   font-family: var(--font-ui);
-  font-size: var(--text-base);
+  font-size: var(--tool-row-font-size);
   line-height: var(--tl-gutter);
   text-align: left;
+  transition: color var(--duration-base) var(--ease-out);
 }
 .tl-head.clickable {
   cursor: pointer;
   user-select: none;
+}
+.tl-head.clickable:hover {
+  color: var(--color-text-muted);
 }
 
 .tl-ic {
@@ -108,13 +112,13 @@ const chevronLabel = computed(() =>
   align-items: center;
   justify-content: center;
   flex: none;
-  width: var(--tl-gutter);
+  width: var(--tool-row-icon-size);
   height: var(--tl-gutter);
-  color: var(--color-text-faint);
+  color: inherit;
 }
 .tl-ic :deep(.kw-icon) {
-  width: 18px;
-  height: 18px;
+  width: var(--tool-row-icon-size);
+  height: var(--tool-row-icon-size);
 }
 
 .tl-main {
@@ -129,7 +133,7 @@ const chevronLabel = computed(() =>
 .tl-lead {
   display: flex;
   align-items: center;
-  gap: var(--tl-gap);
+  gap: var(--space-1);
   min-width: 0;
 }
 
@@ -161,12 +165,12 @@ const chevronLabel = computed(() =>
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text-faint);
+  color: inherit;
   cursor: pointer;
   flex: none;
 }
 .tl-car:hover {
-  color: var(--color-text);
+  color: var(--color-text-muted);
 }
 .tl-car:focus-visible {
   outline: none;
@@ -177,6 +181,9 @@ const chevronLabel = computed(() =>
 }
 .tool-line.open .tl-car-ic {
   transform: rotate(90deg);
+}
+.tool-line:not(.open) .tl-car {
+  display: none;
 }
 
 .tl-body {
@@ -214,25 +221,25 @@ const chevronLabel = computed(() =>
 
 .tl-lead :slotted(.tl-name) {
   font-weight: var(--weight-regular);
-  color: var(--color-text-muted);
+  color: inherit;
   flex: none;
 }
 .tl-lead :slotted(.tl-dim) {
-  color: var(--color-text-muted);
+  color: inherit;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .tl-lead :slotted(.tl-faint) {
-  color: var(--color-text-faint);
+  color: inherit;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .tl-lead :slotted(.tl-mono) {
-  color: var(--color-text-muted);
+  color: inherit;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -240,7 +247,7 @@ const chevronLabel = computed(() =>
 }
 .tl-lead :deep(.tl-file) {
   font-weight: var(--weight-regular);
-  color: var(--color-text-muted);
+  color: inherit;
   flex: 0 1 auto;
   min-width: 0;
   max-width: 100%;
@@ -257,7 +264,7 @@ const chevronLabel = computed(() =>
   cursor: pointer;
 }
 .tl-lead :deep(.tl-file):hover {
-  color: var(--color-accent);
+  color: var(--color-text-muted);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

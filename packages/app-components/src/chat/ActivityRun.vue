@@ -235,7 +235,7 @@ function isThinkingStreaming(item: ActivityRunItem): boolean {
     <div v-if="!historyState || bodyMounted" class="ar-body" :class="{ open: bodyOpen }" :inert="!effectiveOpen">
       <div class="ar-body-inner">
         <BrowserReceiptStrip :items="items" @open-media="emit('openMedia', $event)" />
-        <BlockList :items="folded.items" :item-key="itemKey" :enabled="!!historyState" :scope="openKey" :gap="(_, index) => index ? 4 : 0"><template #default="{ item }">
+        <BlockList :items="folded.items" :item-key="itemKey" :enabled="!!historyState" :scope="openKey" :gap="(_, index) => index ? 'var(--tool-row-item-gap)' : '0px'"><template #default="{ item }">
           <ThinkingBlock
             v-if="item.kind === 'thinking'"
             :text="item.thinking"
@@ -286,25 +286,25 @@ function isThinkingStreaming(item: ActivityRunItem): boolean {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   width: 100%;
   min-width: 0;
-  min-height: 20px;
+  min-height: var(--tool-row-line-height);
   padding: 0;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--color-text-faint);
   font-family: var(--font-ui);
-  font-size: var(--text-base);
-  line-height: 20px;
+  font-size: var(--tool-row-font-size);
+  line-height: var(--tool-row-line-height);
   text-align: left;
   cursor: pointer;
   user-select: none;
   transition: color var(--duration-base) var(--ease-out);
 }
 .ar-head:hover {
-  color: var(--color-text);
+  color: var(--color-text-muted);
 }
 .ar-head.is-static,
 .ar-head.is-static:hover {
@@ -342,7 +342,7 @@ function isThinkingStreaming(item: ActivityRunItem): boolean {
   color: var(--color-text-faint);
 }
 .ar-car {
-  color: var(--color-text-faint);
+  color: inherit;
   flex: none;
   width: 12px;
   height: 12px;
@@ -350,6 +350,9 @@ function isThinkingStreaming(item: ActivityRunItem): boolean {
 }
 .activity-run.open .ar-car {
   transform: rotate(90deg);
+}
+.activity-run:not(.open) .ar-car {
+  display: none;
 }
 
 .ar-body {
@@ -380,12 +383,12 @@ function isThinkingStreaming(item: ActivityRunItem): boolean {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding-top: 6px;
+  gap: var(--tool-row-item-gap);
+  padding-top: var(--tool-row-item-gap);
   padding-right: var(--space-1-5);
 }
 .ar-body-inner > :deep(.tool-line.open + *),
 .ar-body-inner > :deep(.block-list > .history-row:has(> .tool-line.open) + .history-row > *:not(.history-navigation)) {
-  margin-top: 4px;
+  margin-top: var(--tool-row-item-gap);
 }
 </style>
