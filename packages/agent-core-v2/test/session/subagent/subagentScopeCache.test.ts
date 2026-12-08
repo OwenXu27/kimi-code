@@ -42,8 +42,9 @@ import { ISessionEventBus } from '#/app/event/eventBus';
 import { EventBusService } from '#/app/event/eventBusService';
 import { IFlagService } from '#/app/flag/flag';
 import { createMcpOAuthStore } from '#/app/mcpConfig/oauthStore';
+import { IManagedPolicyService } from '#/app/managedPolicy/managedPolicy';
 import { IPluginService } from '#/app/plugin/plugin';
-import { IProviderDiscoveryService } from '#/app/kosongConfig/discovery';
+import { IProviderDiscoveryService } from '#/features/providerCatalog/config/discovery';
 import { LifecycleScope } from '#/app/scopes';
 import { ITelemetryService } from '#/app/telemetry/telemetry';
 import { ISessionNotify } from '#/features/notify/sessionNotify';
@@ -92,7 +93,7 @@ import {
   SUBAGENT_SCOPE_EVICT_TIMEOUT_ENV,
 } from '#/session/subagent/subagentScopeCache';
 import { SessionSubagentScopeCacheService } from '#/session/subagent/subagentScopeCacheService';
-import { ISessionTokenCountingService } from '#/session/tokenCounting/sessionTokenCounting';
+import { ISessionTokenCountingService } from '#/features/tokenCounting/session/sessionTokenCounting';
 import { ISessionWorkspaceContext } from '#/session/workspaceContext/workspaceContext';
 import { ISessionProjectInfo } from '#/session/projectInfo/projectInfo';
 import { IEventDispatcher } from '#/state/eventDispatcher';
@@ -101,8 +102,9 @@ import { IProjectInstanceManager } from '#/project/projectInstance/projectInstan
 import { IEnvironmentService, type EnvironmentResolver } from '#/app/environment/environment';
 
 import { stubAgentContext } from '../../agent/agentContext/stubs';
+import { stubManagedPolicyService } from '../../app/managedPolicy/stubs';
 import { stubProviderDiscovery } from '../../stubs';
-import { IProviderCatalogService } from '#/provider-catalog/providerCatalogService';
+import { IProviderCatalogService } from '#/features/providerCatalog/catalog/providerCatalogService';
 
 const noopLog = {
   _serviceBrand: undefined,
@@ -359,6 +361,7 @@ describe('SessionSubagentScopeCacheService', () => {
       setWorkDir: () => {},
     } as unknown as ISessionWorkspaceContext);
     ix.stub(IPluginService, pluginServiceStub);
+    ix.stub(IManagedPolicyService, stubManagedPolicyService());
     ix.stub(IProviderDiscoveryService, stubProviderDiscovery());
     ix.stub(IConfigService, {
       ready: Promise.resolve(),
@@ -424,8 +427,12 @@ describe('SessionSubagentScopeCacheService', () => {
       }),
       cancel: () => true,
       settled: async () => {},
-      tryAcquireQuiescence: () => ({ dispose: () => {} }),
+      loop: { tryAcquireHold: () => ({ dispose: () => {} }) },
+      tryAcquireHold: () => ({ dispose: () => {} }),
       close: async () => {
+        await Promise.all(ix.get(IAgentToolExecutorService).handlers().map(async (handler) => handler.stop()));
+      },
+      quiesceAndClose: async () => {
         await Promise.all(ix.get(IAgentToolExecutorService).handlers().map(async (handler) => handler.stop()));
       },
     } as unknown as IAgentLoopService);
@@ -543,7 +550,6 @@ describe('SessionSubagentScopeCacheService', () => {
 
   afterEach(() => {
     disposables.dispose();
-    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
@@ -901,7 +907,6 @@ describe('SessionSubagentScopeCacheService eviction guards', () => {
 
   afterEach(() => {
     disposables.dispose();
-    vi.unstubAllEnvs();
   });
 
   function startCache(env: Record<string, string> = {}): void {

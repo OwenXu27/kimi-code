@@ -7,7 +7,7 @@ import { composerSnapshotFromMetadata, rebindComposerSnapshotMedia } from '@moon
 import { computed, inject, nextTick, onMounted, onUnmounted, provide, reactive, ref, watch, watchSyncEffect, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ChatTurn, ApprovalBlock, OpenMediaRequest, ToolMedia, QueuedPromptView, TurnAttachment, UIQuestion } from '@moonshot-ai/app-core/client/types';
-import type { AppSessionRatingResponse } from '@moonshot-ai/app-core/api';
+import type { AppSessionRatingResponse, AppSessionWorktree } from '@moonshot-ai/app-core/api';
 import { collectTurnImages, formatProviderErrorMessage, turnAttachmentToMedia } from '@moonshot-ai/app-core/client';
 import ToolCall from './ToolCall.vue';
 import { BrowserToolContextKey } from './tool-calls/browserToolContext';
@@ -18,6 +18,7 @@ import TranscriptList from './TranscriptList.vue';
 import { settledSteerTurnIdsFor, syncSettledSteerTurnIds } from './steerContinuationState';
 import { PinScrollKey, TranscriptScrollKey } from '@moonshot-ai/app-core/contracts';
 import ActivityRun from './ActivityRun.vue';
+import CreateProgressBlock from '../worktree/CreateProgressBlock.vue';
 import TurnFold from './TurnFold.vue';
 import RequestDebugRow from './RequestDebugRow.vue';
 import TurnFilesSummary from './TurnFilesSummary.vue';
@@ -40,12 +41,13 @@ import { openFileContextMenu } from './fileContextMenu';
 import { createChatFilePathResolver } from './turnFilePathIndex';
 import MediaRail from './MediaRail.vue';
 import WorkingIndicator from './WorkingIndicator.vue';
+import { retryDelayLabel, retryRawReason, retryTooltipText, type ChatTurnRetry } from './retryPresentation';
 import SelectionActionBubble from './SelectionActionBubble.vue';
 import TableSelectionContextMenu from './TableSelectionContextMenu.vue';
 import { Icon, IconButton, Spinner, Button, Tooltip } from '@moonshot-ai/app-ui';
 import { useActivityRunFolding, useConfirmDialog, useIsMobile, useTurnFolding } from '@moonshot-ai/app-client/composables';
 import { panelApiKey } from '@moonshot-ai/app-client/panel';
-import { copyTextToClipboard, formatMessageTime, formatTokens } from '@moonshot-ai/app-core/lib';
+import { copyTextToClipboard, formatMessageTime, formatTokens, sessionWorktreeHoldsPrompts } from '@moonshot-ai/app-core/lib';
 import { editRefillAttachments } from '@moonshot-ai/app-client/lib';
 import { SELECTION_QUOTE_ENABLED, isContextClick, selectionHitByPointer, selectionOwnedByRoot, selectionQuoteAnchor, type SelectionActionPayload, type SelectionQuoteAnchor } from '@moonshot-ai/app-client/lib';
 import { parseAttachmentLinks, serializeMention, stripAttachmentLinks } from '@moonshot-ai/app-composer/model';
@@ -114,6 +116,7 @@ const props = withDefaults(
     forkEnabled?: boolean;
     forkPending?: boolean;
     cwd?: string;
+    worktree?: AppSessionWorktree | null;
     turnFilesInteractive?: boolean;
     approvals?: { approvalId: string; block: ApprovalBlock; agentName?: string; toolCallId?: string }[];
     questions?: UIQuestion[];
@@ -136,11 +139,12 @@ const props = withDefaults(
     interruptedTurnId?: string | null;
     turnFailed?: boolean;
     turnError?: { code?: string; message?: string; statusCode?: number; requestId?: string; endReason?: string } | null;
-    turnRetry?: { nextAttempt: number; maxAttempts: number } | null;
+    turnRetry?: ChatTurnRetry | null;
   }>(),
   {
     approvals: () => [],
     questions: () => [],
+    worktree: null,
     turnFilesInteractive: true,
     turnActive: false,
     working: false,
@@ -163,6 +167,14 @@ const props = withDefaults(
     turnError: null,
     turnRetry: null,
   },
+);
+
+const worktreeAnchorTurnId = computed<string | null>(() => {
+  if (props.worktree === null || props.hasMoreMessages) return null;
+  return props.turns.find((turn) => turn.role === 'user')?.id ?? null;
+});
+const worktreeHoldsPrompts = computed(() =>
+  sessionWorktreeHoldsPrompts({ worktree: props.worktree ?? undefined }),
 );
 
 defineSlots<{
@@ -441,9 +453,67 @@ function steerReceiptTooltip(turn: ChatTurn): string {
   return t(phase === 'injected' ? 'conversation.steerInjectedTooltip' : 'conversation.steerWaitingTooltip');
 }
 
+const activeRetry = computed(() => (showWorking.value && !isCompacting.value ? (props.turnRetry ?? null) : null));
+const isRetrying = computed(() => activeRetry.value !== null);
+const retryNow = ref(0);
+let retryDeadline = 0;
+let retryCountdownTimer: ReturnType<typeof setInterval> | null = null;
+
+function clearRetryCountdown(): void {
+  if (retryCountdownTimer !== null) {
+    clearInterval(retryCountdownTimer);
+    retryCountdownTimer = null;
+  }
+}
+
+watch(
+  () => {
+    const retry = activeRetry.value;
+    if (!retry) return null;
+    return [
+      retry.nextAttempt,
+      retry.maxAttempts,
+      retry.delayMs ?? '',
+      retry.statusCode ?? '',
+      retry.errorName ?? '',
+      retry.errorMessage ?? '',
+    ].join(':');
+  },
+  (key) => {
+    clearRetryCountdown();
+    retryDeadline = 0;
+    const retry = activeRetry.value;
+    if (key === null || !retry || retry.delayMs === undefined || retry.delayMs <= 0) return;
+    const start = Date.now();
+    retryNow.value = start;
+    retryDeadline = start + retry.delayMs;
+    retryCountdownTimer = setInterval(() => {
+      retryNow.value = Date.now();
+      if (retryNow.value >= retryDeadline) clearRetryCountdown();
+    }, 1000);
+  },
+  { immediate: true },
+);
+onUnmounted(clearRetryCountdown);
+
+const displayRetry = computed<ChatTurnRetry | null>(() => {
+  const retry = activeRetry.value;
+  if (!retry || retry.delayMs === undefined || retry.delayMs <= 0 || retryDeadline === 0) return retry;
+  return { ...retry, delayMs: Math.max(0, retryDeadline - retryNow.value) };
+});
+const retryReason = computed(() => (displayRetry.value ? retryRawReason(displayRetry.value) : ''));
+const retryTooltip = computed(() => (displayRetry.value ? retryTooltipText(displayRetry.value, t) : ''));
+
+// The accessible status stays stable while the visual countdown ticks once per second,
+// so the `role="status"` live region does not re-announce every second.
+const workingLabelDetail = computed(() => {
+  const retry = displayRetry.value;
+  return retry === null ? null : retryDelayLabel(retry, t);
+});
+
 const workingLabel = computed(() => {
-  const retry = props.turnRetry;
-  if (retry !== null && retry !== undefined) {
+  const retry = activeRetry.value;
+  if (retry !== null) {
     return t('conversation.workingRetry', { n: retry.nextAttempt, max: retry.maxAttempts });
   }
   const steer = latestSteer.value;
@@ -503,7 +573,7 @@ const emit = defineEmits<{
   quoteAction: [payload: SelectionActionPayload];
 }>();
 
-const panelApi = inject(panelApiKey);
+const panelApi = inject(panelApiKey, undefined);
 
 const onOpenMedia = (payload: OpenMediaRequest) =>
   emit('openMedia', { ...payload, images: payload.images ?? collectTurnImages(props.turns) });
@@ -1518,6 +1588,11 @@ function streamingTailIndex(turn: ChatTurn): number | null {
             </div>
             <MessageTime v-if="turn.createdAt" :time="turn.createdAt" />
           </div>
+          <CreateProgressBlock
+            v-if="worktree && turn.id === worktreeAnchorTurnId"
+            :worktree="worktree"
+            :session-id="sessionId"
+          />
         </div>
       </template>
 
@@ -1721,14 +1796,23 @@ function streamingTailIndex(turn: ChatTurn): number | null {
     <!-- Pending approvals are rendered in the bottom dock (ConversationPane),
          alongside questions, so both blocking prompts share one position. -->
 
-    <div v-if="showMascot" :ref="transcriptAux('working')" class="sending-placeholder">
-      <WorkingIndicator
-        :label="isCompacting ? t('conversation.compacting') : showWorking ? workingLabel : ''"
-        :idle="!showWorking && !isCompacting"
-        :static-label="isCompacting"
-      >
-        <ActivityNotice v-if="isCompacting" />
-      </WorkingIndicator>
+    <div
+      v-if="showMascot"
+      :ref="transcriptAux('working')"
+      class="sending-placeholder"
+      :class="{ 'sending-placeholder--retry': showWorking && isRetrying }"
+    >
+      <Tooltip :text="retryTooltip" :max-lines="8">
+        <WorkingIndicator
+          :label="isCompacting ? t('conversation.compacting') : showWorking ? workingLabel : ''"
+          :label-detail="isCompacting || !showWorking ? null : workingLabelDetail"
+          :idle="!showWorking && !isCompacting"
+          :static-label="isCompacting"
+        >
+          <ActivityNotice v-if="isCompacting" />
+          <span v-else-if="showWorking && isRetrying" class="sending-retry-reason">{{ retryReason }}</span>
+        </WorkingIndicator>
+      </Tooltip>
     </div>
 
     <!-- Inline queue — pending user messages shown after the running turn.
@@ -1753,7 +1837,7 @@ function streamingTailIndex(turn: ChatTurn): number | null {
         @dragover="onQueueDragOver(qi, $event)"
         @drop="onQueueDrop(qi, $event)"
       >
-        <Tooltip v-if="qi === 0 && item.kind !== 'compact'" :text="queueSteerLabel">
+        <Tooltip v-if="qi === 0 && item.kind !== 'compact' && !worktreeHoldsPrompts" :text="queueSteerLabel">
           <button
             type="button"
             class="q-send"
@@ -2527,6 +2611,39 @@ function streamingTailIndex(turn: ChatTurn): number | null {
   align-self: flex-start;
   padding: 0;
   user-select: none;
+}
+
+.sending-placeholder--retry {
+  min-width: 0;
+  max-width: 100%;
+}
+.sending-placeholder--retry :deep(.working-indicator) {
+  flex-wrap: nowrap;
+  column-gap: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+.sending-placeholder--retry :deep(.wi-label) {
+  flex-shrink: 0;
+  margin-left: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.sending-retry-reason {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  animation: ui-breathe 1.6s var(--ease-in-out) infinite;
+}
+.sending-retry-reason::before {
+  content: '·';
+  margin: 0 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sending-retry-reason {
+    animation: none;
+  }
 }
 
 .skill-act {

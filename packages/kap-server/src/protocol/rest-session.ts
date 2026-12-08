@@ -10,6 +10,7 @@ import {
 
 import { ErrorCode } from './error-codes';
 import { pendingInteractionSchema } from './interaction';
+import { deleteSessionWorktreeOutcomeSchema } from './rest-worktree';
 import {
   creationOnlyProfileSchema,
   sessionActivitySchema,
@@ -305,7 +306,7 @@ export const exportSessionRequestSchema = z
     web_log: z
       .string()
       .refine((value) => fitsUtf8ByteLimit(value, MAX_SESSION_EXPORT_WEB_LOG_BYTES), {
-        message: `web_log must not exceed ${MAX_SESSION_EXPORT_WEB_LOG_BYTES} UTF-8 bytes`,
+        error: `web_log must not exceed ${MAX_SESSION_EXPORT_WEB_LOG_BYTES} UTF-8 bytes`,
       })
       .optional(),
     desktop: z.boolean().optional(),
@@ -450,6 +451,7 @@ export type RestoreSessionResponse = z.infer<typeof restoreSessionResponseSchema
 
 export const deleteSessionResponseSchema = z.object({
   deleted: z.literal(true),
+  worktree: deleteSessionWorktreeOutcomeSchema.optional(),
 });
 export type DeleteSessionResponse = z.infer<typeof deleteSessionResponseSchema>;
 

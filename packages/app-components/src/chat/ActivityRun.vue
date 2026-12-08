@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Icon, Tooltip } from '@moonshot-ai/app-ui';
 import { HistoryStateKey, PinScrollKey } from '@moonshot-ai/app-core/contracts';
 import BlockList from './BlockList.vue';
@@ -156,8 +157,9 @@ function toggle(): void {
 
 const browserSummary = computed(() => ({ contextOf, recovered: folded.value.recovered }));
 
-const live = computed(() => summarizeLive(props.items, currentItem.value, browserSummary.value));
-const settled = computed(() => summarizeActivity(props.items, { durationMs: settledDurationMs.value, browser: browserSummary.value }));
+const { t } = useI18n();
+const live = computed(() => summarizeLive(t, props.items, currentItem.value, browserSummary.value));
+const settled = computed(() => summarizeActivity(t, props.items, { durationMs: settledDurationMs.value, browser: browserSummary.value }));
 
 const elapsedLabel = computed(() => {
   if (runStatus.value !== 'running' || startedMs.value === null) return '';
@@ -211,7 +213,7 @@ function isThinkingStreaming(item: ActivityRunItem): boolean {
         <component
           :is="forceOpen ? 'div' : 'button'"
           ref="headEl"
-          class="ar-head"
+          class="ar-head disclosure-head"
           :class="{ 'is-static': forceOpen }"
           v-bind="forceOpen ? {} : { type: 'button', 'aria-expanded': effectiveOpen }"
           @click="toggle"
@@ -268,6 +270,7 @@ function isThinkingStreaming(item: ActivityRunItem): boolean {
   </div>
 </template>
 
+<style scoped src="../lib/disclosure-head.css"></style>
 <style scoped>
 .activity-run {
   display: flex;
@@ -283,23 +286,13 @@ function isThinkingStreaming(item: ActivityRunItem): boolean {
   min-width: 0;
 }
 .ar-head {
-  display: flex;
   flex: 1;
-  align-items: center;
   gap: var(--space-1);
-  width: 100%;
-  min-width: 0;
   min-height: var(--tool-row-line-height);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-sm);
-  background: transparent;
   color: var(--color-text-faint);
   font-family: var(--font-ui);
   font-size: var(--tool-row-font-size);
   line-height: var(--tool-row-line-height);
-  text-align: left;
-  cursor: pointer;
   user-select: none;
   transition: color var(--duration-base) var(--ease-out);
 }

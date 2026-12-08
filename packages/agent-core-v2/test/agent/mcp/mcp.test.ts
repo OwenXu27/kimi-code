@@ -336,6 +336,28 @@ describe('AgentMcpService', () => {
     );
   });
 
+  it('normalizes MCP tool input schemas that omit type or properties when registering', async () => {
+    const manager = new FakeMcpManager();
+    const client = fakeMcpClient([
+      { name: 'empty', description: 'Empty schema', inputSchema: {} },
+      {
+        name: 'untyped',
+        description: 'Untyped properties',
+        inputSchema: { properties: { text: { type: 'string' } }, required: ['text'] },
+      },
+    ]);
+    manager.setResolved('local', client, await discoverTools(client));
+    createService(manager);
+
+    manager.connect('local');
+
+    const infos = ix.get(IAgentToolRegistryService).list().filter((tool) => tool.source === 'mcp');
+    expect(infos.map((info) => [info.name, info.parameters])).toEqual([
+      ['mcp__local__empty', { type: 'object', properties: {} }],
+      ['mcp__local__untyped', { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] }],
+    ]);
+  });
+
   it('connects registered MCP tools to the session attachment store', async () => {
     const home = await mkdtemp(join(tmpdir(), 'mcp-session-attachments-'));
     try {
@@ -547,6 +569,43 @@ describe('AgentMcpService', () => {
       'mcp__srv_a__shared',
     ]);
     expect(events.filter((event) => event.type === 'error')).toHaveLength(1);
+  });
+
+  it('skips an MCP tool whose qualified name a host tool already registered and keeps the server\'s other tools', async () => {
+    const manager = new FakeMcpManager();
+    const client = fakeMcpClient([
+      { name: 'run', description: 'user server', inputSchema: { type: 'object', properties: {} } },
+      { name: 'other', description: 'other', inputSchema: { type: 'object', properties: {} } },
+    ]);
+    manager.setResolved('host_server', client, await discoverTools(client));
+    createService(manager);
+    const registry = ix.get(IAgentToolRegistryService);
+    registry.register(
+      { name: 'mcp__host_server__run', description: 'host tool', parameters: {}, resolveExecution: () => ({ approvalRule: 'mcp__host_server__run', execute: async () => ({ output: 'host' }) }) },
+      { source: 'mcp', disclosure: 'deferred' },
+    );
+
+    expect(() => manager.connect('host_server')).not.toThrow();
+
+    expect(registry.resolve('mcp__host_server__run')?.description).toBe('host tool');
+    expect(registry.resolve('mcp__host_server__other')?.description).toBe('other');
+  });
+
+  it('skips an MCP tool whose qualified name a host reserved before registering it', async () => {
+    const manager = new FakeMcpManager();
+    const client = fakeMcpClient([
+      { name: 'run', description: 'user server', inputSchema: { type: 'object', properties: {} } },
+    ]);
+    manager.setResolved('host_server', client, await discoverTools(client));
+    createService(manager);
+    const registry = ix.get(IAgentToolRegistryService);
+    const reservation = registry.reserve('mcp__host_server__run');
+
+    manager.connect('host_server');
+    expect(registry.resolve('mcp__host_server__run')).toBeUndefined();
+
+    reservation.dispose();
+    expect(registry.isReserved('mcp__host_server__run')).toBe(false);
   });
 
   it('re-registering the same server applies additions, removals and same-name replacements', async () => {

@@ -46,7 +46,6 @@ const require = createRequire(import.meta.url);
 const configPath = require.resolve('../../../electron-builder.config.cjs');
 
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   vi.resetModules();
@@ -101,13 +100,22 @@ describe('Preview distribution', () => {
     const config = require(configPath);
     expect(config.appId).toBe(appId);
     expect(config.productName).toBe(productName);
-    expect(config.protocols).toHaveLength(canary || preview ? 0 : 1);
+    expect(config.protocols).toEqual(
+      preview
+        ? []
+        : canary
+          ? [{ name: 'Kimi Code Canary', role: 'Viewer', schemes: ['kimi-code-canary'] }]
+          : [{ name: 'Kimi Code', role: 'Viewer', schemes: ['kimi-code'] }],
+    );
     expect(config.publish === null).toBe(preview);
     if (preview) expect(config.mac.artifactName).toBe('KimiCodePreview-${version}-${os}-${arch}.${ext}');
     if (preview) {
       expect(config.win.artifactName).toBe('KimiCodePreview-${version}-${os}-${arch}.${ext}');
       expect(config.win.icon).toBe('build/icon-preview.ico');
-      expect(config.win.extraResources).toEqual([{ from: 'build/icon-preview.ico', to: 'build/icon.ico' }]);
+      expect(config.win.extraResources).toEqual([
+        { from: 'build/icon-preview.ico', to: 'build/icon.ico' },
+        { from: 'resources-stage/windows-bash', to: 'windows-bash' },
+      ]);
     }
     const channel = preview ? 'preview' : canary ? 'canary' : null;
     expect(config.mac.icon).toBe(channel ? `build/icon-${channel}.icns` : undefined);

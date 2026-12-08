@@ -12,22 +12,15 @@ import type { FontTarget } from '@moonshot-ai/app-core/composables';
 import ShortcutsPanel from './ShortcutsPanel.vue';
 import type { ShortcutActionId } from '../../../shared/action-ids';
 import { usePlugins } from '@moonshot-ai/app-client/composables';
-import { PluginsPanel, ProvidersPanel, HostsPanel } from '@moonshot-ai/app-components';
+import { PluginsPanel, ProvidersPanel, HostsPanel, WorktreesPanel } from '@moonshot-ai/app-components';
 import { canOpenInNative, listNativeOpenInApps, openInAppIcon, openTextFileInNative } from '../../lib/nativeOpenIn';
 import { canPickWorkspaceDirectory, pickNativeFile } from '../../lib/nativeWorkspacePicker';
 import { saveDefaultOpenInTarget, useDefaultOpenInTarget } from '@moonshot-ai/app-components';
 import { canSetDockIconChoice, useDockIconChoice, type DockIconChoice } from '../../lib/dockIconChoice';
 import {
   buildSecondaryModelPatch,
-  commitLevel,
-  defaultThinkingLevelFor,
-  effortLabel,
   logWarn,
-  modelThinkingAvailability,
   nativePath,
-  segmentsFor,
-  thinkingLevelFromConfig,
-  thinkingLevelToConfig,
   workspaceRootKey,
 } from '@moonshot-ai/app-core/lib';
 import { track } from '../../lib/track';
@@ -35,8 +28,8 @@ import DockIconPicker from './DockIconPicker.vue';
 import BrowserSettingsTab from '../browser/BrowserSettingsTab.vue';
 import { copyTextToClipboard, hasDesktopBridge, isLinuxDesktop, isMacosDesktop, isRcLocation, prefersNativeTitleBar, providerDisplayName } from '@moonshot-ai/app-core/lib';
 import { useContextInspector, useSessionMentions, useSidebarTabs } from '@moonshot-ai/app-core/composables';
-import { configStore, hostsStore, workspacesStore } from '@moonshot-ai/app-client/stores';
-import { useActivityRunFolding, usePasteImageAutoMention, useRunningSendMode, useTurnFolding, type RunningSendMode, type SettingsHighlightKey } from '@moonshot-ai/app-client';
+import { configStore, hostsStore, workspacesStore, modelsStore } from '@moonshot-ai/app-client/stores';
+import { useActivityRunFolding, useInlineSlashTrigger, usePasteImageAutoMention, useRunningSendMode, useTurnFolding, type RunningSendMode, type SettingsHighlightKey } from '@moonshot-ai/app-client';
 import { useVibrancy } from '../../composables/useVibrancy';
 import { usePreventSystemSleep } from '../../composables/usePreventSystemSleep';
 import { useTerminalScreenReader } from '../../composables/useTerminalScreenReader';
@@ -44,7 +37,7 @@ import { isSleepPreventionMode } from '../../../shared/prevent-sleep';
 import { downloadTraceLog, isTraceEnabled, setTraceEnabled } from '@moonshot-ai/app-client/trace';
 import { useUpdateStatus, type UpdateCheckResult } from '@moonshot-ai/app-client/composables';
 import type { ColorScheme, FontScale } from '@moonshot-ai/app-client/client';
-import type { AppConfig, AppModel, ManagedQuotaResult, ManagedUserInfo, ThinkingLevel } from '../../api/types';
+import type { AppConfig, AppModel, ManagedQuotaResult, ManagedUserInfo } from '../../api/types';
 import PlanUsageCard from './PlanUsageCard.vue';
 import { SecondaryModelPicker } from '@moonshot-ai/app-components';
 import { PlanUpgradeCard } from '@moonshot-ai/app-components';
@@ -57,10 +50,11 @@ import {
 import RemoteControlPanel from '../remote-control/RemoteControlPanel.vue';
 import { useRemoteControl } from '../../composables/useRemoteControl';
 import RuntimeEnvironmentDialog from './RuntimeEnvironmentDialog.vue';
-import { createRuntimeEnvironmentVersionTrigger, runtimeEnvironmentBridge } from '../../lib/runtimeEnvironment';
-import type { RuntimeEnvironmentOverrides } from '../../../shared/runtime-environment';
+import { createRuntimeEnvironmentVersionTrigger } from '../../lib/runtimeEnvironment';
+import { useRuntimeEnvironment } from '../../composables/useRuntimeEnvironment';
 
 const { t } = useI18n();
+const providerCatalog = modelsStore();
 
 const { vibrancy, setVibrancy } = useVibrancy();
 const { preventSleepState, lidSleepStopped, setPreventSystemSleep, setPreventLidSleep } = usePreventSystemSleep();
@@ -71,6 +65,7 @@ const { contextInspectorEnabled } = useContextInspector();
 const { turnFolding, setTurnFolding } = useTurnFolding();
 const { activityRunFolding, setActivityRunFolding } = useActivityRunFolding();
 const { pasteImageAutoMention, setPasteImageAutoMention } = usePasteImageAutoMention();
+const { inlineSlashTrigger, setInlineSlashTrigger } = useInlineSlashTrigger();
 const { runningSendMode, setRunningSendMode } = useRunningSendMode();
 const { terminalScreenReader, setTerminalScreenReader } = useTerminalScreenReader();
 
@@ -100,7 +95,7 @@ const contextInspectorLockedByEnv = computed(
 );
 const contextInspectorLocked = computed(
   () =>
-    contextInspectorLockedByEnv.value || betaMasterEnabled.value || labProfilePending.value,
+    contextInspectorLockedByEnv.value || betaMasterLockedByEnv.value || labProfilePending.value,
 );
 
 const promptPredictionFeature = computed(() => findExperimentalFeature('prompt_prediction'));
@@ -114,7 +109,7 @@ const promptPredictionLockedByEnv = computed(
 );
 const promptPredictionLocked = computed(
   () =>
-    promptPredictionLockedByEnv.value || betaMasterEnabled.value || labProfilePending.value,
+    promptPredictionLockedByEnv.value || betaMasterLockedByEnv.value || labProfilePending.value,
 );
 
 const notifyUserFeature = computed(() => findExperimentalFeature('notify_user'));
@@ -123,6 +118,20 @@ const notifyUserEnabled = computed(
 );
 const notifyUserLockedByEnv = computed(() => notifyUserFeature.value?.source === 'env');
 const notifyUserLocked = computed(() => notifyUserLockedByEnv.value || labProfilePending.value);
+
+const waitForFeature = computed(() => findExperimentalFeature('wait_for'));
+const waitForToggleEnabled = computed(
+  () => waitForFeature.value?.enabled ?? configStore().experimentalFlags['wait_for'] === true,
+);
+const waitForLockedByEnv = computed(() => waitForFeature.value?.source === 'env');
+const waitForLocked = computed(() => waitForLockedByEnv.value || labProfilePending.value);
+
+const readMediaMergedFeature = computed(() => findExperimentalFeature('read_media_merged'));
+const readMediaMergedToggleEnabled = computed(
+  () => readMediaMergedFeature.value?.enabled ?? configStore().experimentalFlags['read_media_merged'] === true,
+);
+const readMediaMergedLockedByEnv = computed(() => readMediaMergedFeature.value?.source === 'env');
+const readMediaMergedLocked = computed(() => readMediaMergedLockedByEnv.value || labProfilePending.value);
 
 const sessionMentionsFeature = computed(() => findExperimentalFeature('session_mentions'));
 const sessionMentionsToggleEnabled = computed(
@@ -155,6 +164,15 @@ const towerPendingRestart = computed(
 );
 
 async function onBetaMasterChange(on: boolean): Promise<void> {
+  if (on) {
+    const confirmed = await confirm({
+      title: t('settings.lab.enableAllBetaConfirmTitle'),
+      message: t('settings.lab.enableAllBetaConfirmMessage'),
+      confirmLabel: t('settings.lab.enableAllBetaConfirmAction'),
+      variant: 'primary',
+    });
+    if (!confirmed) return;
+  }
   if (await configStore().setBetaFeaturesEnabled(on)) {
     track('settings_changed', { key: 'beta-features', value: on ? 'on' : 'off', source_panel: 'settings' });
   }
@@ -175,6 +193,18 @@ async function onPromptPredictionChange(on: boolean): Promise<void> {
 async function onNotifyUserChange(on: boolean): Promise<void> {
   if (await configStore().setNotifyUserEnabled(on)) {
     track('settings_changed', { key: 'notify-user', value: on ? 'on' : 'off', source_panel: 'settings' });
+  }
+}
+
+async function onWaitForChange(on: boolean): Promise<void> {
+  if (await configStore().setExperimentalFlag('wait_for', on)) {
+    track('settings_changed', { key: 'wait-for', value: on ? 'on' : 'off', source_panel: 'settings' });
+  }
+}
+
+async function onReadMediaMergedChange(on: boolean): Promise<void> {
+  if (await configStore().setExperimentalFlag('read_media_merged', on)) {
+    track('settings_changed', { key: 'read-media-merged', value: on ? 'on' : 'off', source_panel: 'settings' });
   }
 }
 
@@ -491,39 +521,16 @@ const appVersionText =
     ? __KIMI_CLIENT_VERSION__
     : '-';
 
+const runtimeEnv = useRuntimeEnvironment();
 const runtimeEnvironmentOpen = ref(false);
-const runtimeEnvironmentOverrides = ref<RuntimeEnvironmentOverrides>({});
 
 async function openRuntimeEnvironment(): Promise<void> {
-  const bridge = runtimeEnvironmentBridge();
-  if (bridge?.getRuntimeEnvironmentOverrides === undefined) return;
-  try {
-    const result = await bridge.getRuntimeEnvironmentOverrides();
-    if (result.status === 'ok') {
-      runtimeEnvironmentOverrides.value = result.overrides;
-      runtimeEnvironmentOpen.value = true;
-    } else if (result.status === 'error') {
-      await confirm({
-        title: t('settings.runtimeEnvironmentTitle'),
-        message: t('settings.runtimeEnvironmentLoadFailed'),
-        confirmLabel: t('common.close'),
-        variant: 'primary',
-      });
-    }
-  } catch {
-    await confirm({
-      title: t('settings.runtimeEnvironmentTitle'),
-      message: t('settings.runtimeEnvironmentLoadFailed'),
-      confirmLabel: t('common.close'),
-      variant: 'primary',
-    });
-  }
+  await runtimeEnv.refreshState();
+  if (!runtimeEnv.available.value) return;
+  runtimeEnvironmentOpen.value = true;
 }
 
 const onAppVersionClick = createRuntimeEnvironmentVersionTrigger(openRuntimeEnvironment);
-
-const coreRefText =
-  typeof __KIMI_CORE_REF__ === 'string' && __KIMI_CORE_REF__.trim() ? __KIMI_CORE_REF__ : '-';
 
 const daemonEndpoint = serverEndpointLabel();
 const copiedServerVersion = ref(false);
@@ -636,7 +643,7 @@ function formatConfigModelLabel(id: string, raw: unknown, provider?: string): st
   const source = raw as Record<string, unknown>;
   const model = typeof source['model'] === 'string' ? source['model'] : undefined;
   const resolvedProvider = provider ?? extractConfigModelProvider(raw);
-  if (model && resolvedProvider) return `${id} (${providerDisplayName(resolvedProvider, t)}/${model})`;
+  if (model && resolvedProvider) return `${id} (${providerDisplayName(resolvedProvider, t, providerCatalog.providers)}/${model})`;
   if (model) return `${id} (${model})`;
   return id;
 }
@@ -672,36 +679,6 @@ async function setSecondaryModel(value: { model: string | null; effort?: string 
   emit('updateConfig', {
     secondaryModel: buildSecondaryModelPatch(props.config?.secondaryModel, { ...value, model }),
   });
-}
-
-const defaultModelInfo = computed(() =>
-  props.config?.defaultModel ? modelInfoById.value[props.config.defaultModel] : undefined,
-);
-const defaultThinkingAvailability = computed(() => modelThinkingAvailability(defaultModelInfo.value));
-const defaultThinkingSegments = computed(() => segmentsFor(defaultModelInfo.value));
-
-function defaultThinkingLevel(): ThinkingLevel {
-  return (
-    thinkingLevelFromConfig(props.config?.thinking, defaultModelInfo.value) ??
-    defaultThinkingLevelFor(defaultModelInfo.value)
-  );
-}
-
-const activeDefaultThinkingSegment = computed(() => {
-  const segs = defaultThinkingSegments.value;
-  const level = defaultThinkingLevel();
-  return segs.includes(level) ? level : '';
-});
-
-const defaultThinkingOptions = computed(() =>
-  defaultThinkingSegments.value.map((seg) => ({ value: seg, label: effortLabel(seg) })),
-);
-
-function setDefaultThinkingSegment(draft: string): void {
-  const level = commitLevel(defaultModelInfo.value, draft);
-  emit('updateConfig', {
-    thinking: thinkingLevelToConfig(level),
-  } as Partial<AppConfig>);
 }
 
 function toggleTelemetry(): void {
@@ -840,10 +817,15 @@ async function onRestore(id: string): Promise<void> {
 }
 
 async function onDeleteArchived(s: AppSession): Promise<void> {
-  await client.deleteSessionWithToast(s.id, { title: s.title });
+  await client.deleteSessionWithToast(s.id, { title: s.title, worktree: s.worktree });
   if (client.isSessionDeleted(s.id)) {
     archivedItems.value = archivedItems.value.filter((x) => x.id !== s.id);
   }
+}
+
+function openWorktreeSession(sessionId: string): void {
+  emit('close');
+  void client.selectSession(sessionId);
 }
 
 function archiveTime(iso: string): string {
@@ -1152,45 +1134,6 @@ defineExpose({ confirmDiscard });
         </section>
 
         <section v-show="activeTab === 'agent'" class="panel">
-          <div v-show="!globalAgentsMdOpen">
-          <section class="sec">
-            <div class="sec-head">
-              <h3 class="sec-title">{{ t('settings.agentDefaults') }}</h3>
-            </div>
-
-            <div class="settings-group">
-            <template v-if="config">
-              <div class="row">
-                <span class="rlabel">
-                  {{ t('settings.defaultThinking') }}
-                  <span class="hint">{{ t('settings.defaultThinkingHint') }}</span>
-                </span>
-                <span
-                  v-if="!config.defaultModel"
-                  class="rvalue mono"
-                >{{ t('settings.noDefaultModel') }}</span>
-                <span
-                  v-else-if="defaultThinkingAvailability === 'unsupported'"
-                  class="rvalue mono"
-                >{{ t('status.modeNotSupported') }}</span>
-                <SegmentedControl
-                  v-else-if="defaultThinkingSegments.length > 1"
-                  :model-value="activeDefaultThinkingSegment"
-                  :options="defaultThinkingOptions"
-                  :aria-label="t('settings.defaultThinking')"
-                  @update:model-value="setDefaultThinkingSegment"
-                />
-                <span v-else class="rvalue mono">{{ effortLabel(defaultThinkingSegments[0] ?? 'on') }}</span>
-              </div>
-            </template>
-
-            <div v-else class="empty-config">
-              {{ t('settings.configUnavailable') }}
-            </div>
-            </div>
-          </section>
-          </div>
-
           <GlobalAgentsMdSetting ref="globalAgentsMdSettingRef" @open-change="globalAgentsMdOpen = $event" />
 
           <div v-show="!globalAgentsMdOpen">
@@ -1251,6 +1194,17 @@ defineExpose({ confirmDiscard });
                 :model-value="pasteImageAutoMention"
                 :label="t('settings.pasteImageAutoMention')"
                 @update:model-value="setPasteImageAutoMention"
+              />
+            </div>
+            <div class="row">
+              <span class="rlabel">
+                {{ t('settings.inlineSlashTrigger') }}
+                <span class="hint">{{ t('settings.inlineSlashTriggerHint') }}</span>
+              </span>
+              <Switch
+                :model-value="inlineSlashTrigger"
+                :label="t('settings.inlineSlashTrigger')"
+                @update:model-value="setInlineSlashTrigger"
               />
             </div>
             </div>
@@ -1316,13 +1270,6 @@ defineExpose({ confirmDiscard });
                 <span class="hint">{{ t('settings.appVersionHint') }}</span>
               </span>
               <button class="rvalue app-version-trigger" type="button" @click="onAppVersionClick">{{ appVersionText }}</button>
-            </div>
-            <div v-if="desktopBridge" class="row">
-              <span class="rlabel">
-                {{ t('settings.coreRef') }}
-                <span class="hint">{{ t('settings.coreRefHint') }}</span>
-              </span>
-              <span class="rvalue">{{ coreRefText }}</span>
             </div>
             <div v-if="!desktopBridge" class="row">
               <span class="rlabel">
@@ -1536,6 +1483,36 @@ defineExpose({ confirmDiscard });
             </div>
             <div class="row">
               <span class="rlabel">
+                {{ t('settings.lab.waitFor') }}
+                <span class="hint">{{ t('settings.lab.waitForHint') }}</span>
+                <span v-if="waitForLockedByEnv && waitForFeature" class="hint">
+                  {{ t('settings.lab.lockedByEnv', { env: waitForFeature.env }) }}
+                </span>
+              </span>
+              <Switch
+                :model-value="waitForToggleEnabled"
+                :disabled="waitForLocked"
+                :label="t('settings.lab.waitFor')"
+                @update:model-value="onWaitForChange"
+              />
+            </div>
+            <div class="row">
+              <span class="rlabel">
+                {{ t('settings.lab.readMediaMerged') }}
+                <span class="hint">{{ t('settings.lab.readMediaMergedHint') }}</span>
+                <span v-if="readMediaMergedLockedByEnv && readMediaMergedFeature" class="hint">
+                  {{ t('settings.lab.lockedByEnv', { env: readMediaMergedFeature.env }) }}
+                </span>
+              </span>
+              <Switch
+                :model-value="readMediaMergedToggleEnabled"
+                :disabled="readMediaMergedLocked"
+                :label="t('settings.lab.readMediaMerged')"
+                @update:model-value="onReadMediaMergedChange"
+              />
+            </div>
+            <div class="row">
+              <span class="rlabel">
                 {{ t('settings.lab.sessionMentions') }}
                 <span class="hint">{{ t('settings.lab.sessionMentionsHint') }}</span>
                 <span v-if="sessionMentionsLockedByEnv && sessionMentionsFeature" class="hint">
@@ -1665,6 +1642,10 @@ defineExpose({ confirmDiscard });
           <PluginsPanel />
         </section>
 
+        <section v-if="activeTab === 'worktrees'" class="panel">
+          <WorktreesPanel @open-session="openWorktreeSession" />
+        </section>
+
         <!-- Hotkeys (desktop-only). v-if (not v-show): the panel
              owns a document-level recording listener, so it must unmount
              when the tab is hidden — a hidden-but-mounted recorder would
@@ -1676,11 +1657,7 @@ defineExpose({ confirmDiscard });
         </div>
       </section>
     </div>
-    <RuntimeEnvironmentDialog
-      v-if="runtimeEnvironmentOpen"
-      :overrides="runtimeEnvironmentOverrides"
-      @close="runtimeEnvironmentOpen = false"
-    />
+    <RuntimeEnvironmentDialog v-model:open="runtimeEnvironmentOpen" />
   </Dialog>
 </template>
 
@@ -1816,7 +1793,6 @@ defineExpose({ confirmDiscard });
 
 
 
-.settings-group > .empty-config { padding: var(--space-3); }
 .account-row {
   display: flex;
   align-items: center;
@@ -1889,13 +1865,6 @@ defineExpose({ confirmDiscard });
 }
 
 
-
-.empty-config {
-  font-family: var(--font-ui);
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-  padding: var(--space-1) 0;
-}
 
 @media (max-width: 640px) {
   .sd {

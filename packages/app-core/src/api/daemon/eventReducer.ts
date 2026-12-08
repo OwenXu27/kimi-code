@@ -236,11 +236,11 @@ export function reduceAppEvent(
     case 'pluginsChanged':
     case 'capabilityChanged':
     case 'hostsChanged':
+    case 'uiPreferencesChanged':
       break;
 
     default: {
       const _exhaustive: never = event;
-      void _exhaustive;
       break;
     }
   }
