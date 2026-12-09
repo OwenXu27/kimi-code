@@ -55,28 +55,25 @@ defineExpose({ focus, select, el });
 <style scoped>
 .ui-input {
   width: 100%;
-  border: var(--p-hairline) solid var(--color-line-strong);
+  height: 32px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--color-surface-overlay);
-  box-shadow: var(--shadow-xs);
+  background: var(--color-fill-1);
+  box-shadow: none;
   color: var(--color-text);
   font-family: var(--font-ui);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
-  padding: 0 var(--space-3);
+  padding: 0 10px;
   transition: border-color var(--duration-base) var(--ease-out),
-    box-shadow var(--duration-base) var(--ease-out);
+    background var(--duration-base) var(--ease-out);
 }
-.ui-input--md { height: 38px; }
-.ui-input--xs { height: var(--space-6); padding-inline: var(--space-2); font-size: var(--text-sm); border-radius: var(--radius-sm); }
-.ui-input--sm { height: 32px; font-size: var(--text-sm); border-radius: var(--radius-sm); }
+.ui-input--xs { height: var(--space-6); padding-inline: var(--space-2); font-size: var(--text-sm); }
+.ui-input--sm { font-size: var(--text-sm); }
 .ui-input.is-embedded { border: none; background: transparent; box-shadow: none; padding-inline: 0; }
-.ui-input.is-embedded:focus { box-shadow: none; }
 .ui-input::placeholder { color: var(--color-text-faint); }
-.ui-input:hover:not(:disabled):not(:focus) { border-color: var(--color-line-strong); }
-.ui-input:focus { outline: none; border-color: var(--color-accent); box-shadow: var(--p-focus-ring); }
+.ui-input:focus { outline: none; border-color: var(--color-accent); }
+.ui-input.is-embedded:focus { border-color: transparent; }
 .ui-input:disabled { opacity: 0.5; cursor: not-allowed; }
-.ui-input[readonly] { background: var(--color-surface-sunken); }
 .ui-input.has-error { border-color: var(--color-danger); }
-.ui-input.has-error:focus { box-shadow: 0 0 0 3px var(--color-danger-soft); }
 </style>

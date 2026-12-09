@@ -4,23 +4,18 @@ import { useI18n } from 'vue-i18n';
 import { Icon } from '@moonshot-ai/app-ui';
 import { panelRegistry } from '@moonshot-ai/app-client/panel';
 import type { PanelTab } from '@moonshot-ai/app-client/composables';
-import type { PanelLauncherType } from '@moonshot-ai/app-client/panel';
-import type { PanelLauncherItem } from '../../lib/panelLauncher';
 
 const props = defineProps<{
   tabs: PanelTab[];
-  available: PanelLauncherItem[];
 }>();
 
 const emit = defineEmits<{
   activate: [id: string];
-  open: [type: PanelLauncherType];
   showTabs: [];
 }>();
 
 const { t } = useI18n();
 const visibleTabs = computed(() => props.tabs.slice(0, 5));
-const availableItems = computed(() => props.available.filter(item => item.type !== 'diff' && item.type !== 'inspector'));
 </script>
 
 <template>
@@ -46,36 +41,20 @@ const availableItems = computed(() => props.available.filter(item => item.type !
         <span class="sit-name">{{ t('header.sessionInfoMore', { count: `${tabs.length}+` }) }}</span>
       </button>
     </section>
-
-    <section v-if="availableItems.length > 0" class="sit-section">
-      <div class="sit-label">{{ t('header.sessionInfoAvailableTabs') }}</div>
-      <button
-        v-for="item in availableItems"
-        :key="item.type"
-        type="button"
-        class="sit-link sit-available"
-        :disabled="item.disabled"
-        @click="emit('open', item.type)"
-      >
-        <Icon :name="item.icon" size="md" />
-        <span class="sit-name">{{ item.label }}</span>
-      </button>
-    </section>
   </div>
 </template>
 
 <style scoped>
 .sit { min-width: 0; }
 .sit-section { position: relative; display: grid; gap: 0; padding: var(--space-3) var(--space-4) var(--space-4); }
-.sit-section + .sit-section::before { content: ""; position: absolute; top: 0; right: var(--space-4); left: var(--space-4); height: var(--p-hairline); background: var(--color-line); }
-.sit-label { min-height: 32px; display: flex; align-items: center; gap: var(--space-2); color: var(--color-text); font-size: var(--text-xs); font-weight: var(--weight-regular); }
+.sit-label { min-height: 32px; display: flex; align-items: center; gap: var(--space-1-5); color: var(--color-text); font-size: var(--text-xs); font-weight: var(--weight-medium); line-height: var(--lh-c1); }
 .sit-link {
   width: calc(100% + var(--space-4));
   min-width: 0;
   min-height: 28px;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
   margin: var(--space-05) calc(-1 * var(--space-2));
   padding: 0 var(--space-2);
   border: 0;
@@ -84,6 +63,7 @@ const availableItems = computed(() => props.available.filter(item => item.type !
   color: var(--color-text-muted);
   text-align: left;
   font-size: var(--text-xs);
+  line-height: var(--lh-c1);
   cursor: pointer;
 }
 .sit-link:hover:not(:disabled) { background: var(--color-hover); }

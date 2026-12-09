@@ -16,10 +16,10 @@ export function closePastedTextDialog(): void {
   pastedTextDialogState.value = null;
 }
 
-export function usePastedTextStats(): (lineCount: number, charCount: number) => string {
+export function usePastedTextStats(): (lineCount: number, charCount: number, separator?: string) => string {
   const { t, locale } = useI18n();
-  return (lineCount, charCount) => [
+  return (lineCount, charCount, separator = ' · ') => [
     t('composer.pastedTextLines', { n: lineCount.toLocaleString(locale.value) }, lineCount),
     t('composer.pastedTextChars', { n: charCount.toLocaleString(locale.value) }, charCount),
-  ].join(' · ');
+  ].join(separator);
 }

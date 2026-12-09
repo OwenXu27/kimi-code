@@ -9,9 +9,9 @@
   background: transparent;
   color: var(--color-text);
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-b2);
   cursor: pointer;
   text-align: left;
 }

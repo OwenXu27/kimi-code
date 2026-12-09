@@ -37,6 +37,5 @@ export default {
   sessionInfoNoChanges: '无变更',
   sessionInfoLoading: '加载中',
   sessionInfoOpenedTabs: '已打开标签页',
-  sessionInfoAvailableTabs: '可打开',
   sessionInfoMore: '查看更多（{count}）',
 };

@@ -147,11 +147,15 @@ html[data-color-scheme="dark"] {
   --color-done: #8250df;
   --color-done-soft: #f3e8ff;
   --color-done-bd: #e0ccff;
-  --color-context-definition: #84649a;
-  --color-context-assistant: #087f8c;
-  --color-context-reminder: #8a6d00;
-  --color-context-skill: #1a7f37;
-  --color-context-compaction: #b3407a;
+  /* Context role swatches = Kimi DS KDC colors (design 10 区块): definition Purple,
+     assistant Positive Green, reminder Yellow, skill Green, compaction Red, tool Orange
+     (user = --color-info KMBlue, system = muted, set on [data-context-role] below). */
+  --color-context-definition: #985ffb;
+  --color-context-assistant: #16c456;
+  --color-context-reminder: #ffd230;
+  --color-context-skill: #32ff7d;
+  --color-context-compaction: #ff3849;
+  --color-context-tool: #ff9500;
   --color-syntax-string: #0a3069;
   --color-syntax-number: #0550ae;
   --color-syntax-keyword: #cf222e;
@@ -334,8 +338,8 @@ html[data-color-scheme="dark"] {
      content that must sit on the same row rhythm (e.g. the UserMenu usage
      flyout) reads these tokens instead of copying the pixels, so a density
      change lands everywhere at once. */
-  --menu-item-padding-block: 5px;
-  --menu-item-padding-inline: 9px;
+  --menu-item-padding-block: 6px;
+  --menu-item-padding-inline: 8px;
 
   /* -- composer menu row geometry (slash / mention / add menus) ---------------
      The frame pads --space-1-5 × --space-3; rows hug the frame's block edge
@@ -396,10 +400,7 @@ html[data-color-scheme="dark"] {
   --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
   --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.06);
   /* Dropdown menu / popover panels: three-layer neutral ramp, ≤4% opacity. */
-  --shadow-menu:
-    0 6px 18px lch(0% 0 0 / 0.02),
-    0 3px 9px lch(0% 0 0 / 0.04),
-    0 1px 1px lch(0% 0 0 / 0.04);
+  --shadow-menu: 0 4px 16px rgb(0 0 0 / 10%);
   /* Floating menu surfaces (Menu.vue, composer dropdowns, dock panel,
      slash/mention popups): frosted glass — translucent fill over a blurred,
      saturated backdrop. The hairline + --shadow-menu still carry the edge. */
@@ -520,6 +521,12 @@ html[data-color-scheme="dark"] {
   --ui-b2: calc(14px + var(--ui-shift));
   --ui-c1: calc(12px + var(--ui-shift));
   --ui-c2: calc(10px + var(--ui-shift));
+  /* 界面行高跟字号同步 ±2（--ui-shift），不用比例（设计 12 区块，2026-12-04）。 */
+  --lh-b2: calc(20px + var(--ui-shift));
+  --lh-c1: calc(18px + var(--ui-shift));
+  /* 文字前图标 = 行高 − 2；菜单项图标 = 行高 − 4；行内元信息图标 = 行高 − 4。 */
+  --p-ic-lead: calc(18px + var(--ui-shift));
+  --p-ic-menu: calc(16px + var(--ui-shift));
   --md-h1: calc(22px + var(--md-shift));
   --md-h2: calc(20px + var(--md-shift));
   --md-h3: calc(18px + var(--md-shift));
@@ -713,11 +720,11 @@ html[data-font-scale="xlarge"]  { --base-font: 18px; --tool-row-font-size: 16px;
    an integer px via round(size × ratio). UI group is for
    chrome only, MD group for Markdown content + composer — do not mix. */
 .text-ui-t0 { font-size: var(--ui-t0); line-height: round(calc(var(--ui-t0) * 1.40), 1px); }
-.text-ui-t1 { font-size: var(--ui-t1); line-height: round(calc(var(--ui-t1) * 1.44), 1px); }
-.text-ui-t2 { font-size: var(--ui-t2); line-height: round(calc(var(--ui-t2) * 1.50), 1px); }
-.text-ui-b1 { font-size: var(--ui-b1); line-height: round(calc(var(--ui-b1) * 1.47), 1px); }
-.text-ui-b2 { font-size: var(--ui-b2); line-height: round(calc(var(--ui-b2) * 1.42), 1px); }
-.text-ui-c1 { font-size: var(--ui-c1); line-height: round(calc(var(--ui-c1) * 1.50), 1px); }
+.text-ui-t1 { font-size: var(--ui-t1); line-height: round(calc(var(--ui-t1) * 1.40), 1px); }
+.text-ui-t2 { font-size: var(--ui-t2); line-height: round(calc(var(--ui-t2) * 1.40), 1px); }
+.text-ui-b1 { font-size: var(--ui-b1); line-height: round(calc(var(--ui-b1) * 1.40), 1px); }
+.text-ui-b2 { font-size: var(--ui-b2); line-height: var(--lh-b2); }
+.text-ui-c1 { font-size: var(--ui-c1); line-height: var(--lh-c1); }
 .text-ui-c2 { font-size: var(--ui-c2); line-height: round(calc(var(--ui-c2) * 1.40), 1px); }
 .text-md-h1 { font-size: var(--md-h1); line-height: round(calc(var(--md-h1) * 1.63), 1px); }
 .text-md-h2 { font-size: var(--md-h2); line-height: round(calc(var(--md-h2) * 1.60), 1px); }
@@ -788,11 +795,12 @@ html[data-color-scheme="dark"] {
   --color-done: #a371f7;
   --color-done-soft: rgba(163, 113, 247, 0.14);
   --color-done-bd: rgba(163, 113, 247, 0.28);
-  --color-context-definition: #b59cc8;
-  --color-context-assistant: #54bdc5;
-  --color-context-reminder: #d4b44a;
-  --color-context-skill: #56c271;
-  --color-context-compaction: #e07ab0;
+  --color-context-definition: #985ffb;
+  --color-context-assistant: #16c456;
+  --color-context-reminder: #ffd230;
+  --color-context-skill: #32ff7d;
+  --color-context-compaction: #ff3849;
+  --color-context-tool: #ff9500;
   --color-syntax-string: #a5d6ff;
   --color-syntax-number: #79c0ff;
   --color-syntax-keyword: #ff7b72;
@@ -818,10 +826,7 @@ html[data-color-scheme="dark"] {
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22), 0 1px 3px rgba(0, 0, 0, 0.18);
   /* Dropdown menu / popover panels: three-layer neutral ramp, dark strength
      matching the scale. */
-  --shadow-menu:
-    0 6px 18px rgba(0, 0, 0, 0.2),
-    0 3px 9px rgba(0, 0, 0, 0.24),
-    0 1px 1px rgba(0, 0, 0, 0.24);
+  --shadow-menu: 0 4px 16px rgb(0 0 0 / 10%);
   /* Frosted menu fill — the raised rung at 95% over the shared blur. */
   --color-menu-bg: rgba(41, 41, 41, 0.95);
   --shadow-input: 0 5px 16px -4px rgba(0, 0, 0, 0.07);
@@ -889,11 +894,12 @@ html[data-color-scheme="dark"] {
     --color-term-magenta: #d2a8ff;
     --color-term-cyan: #76e3ea;
     --color-term-black: #484f58;
-    --color-context-definition: #b59cc8;
-    --color-context-assistant: #54bdc5;
-    --color-context-reminder: #d4b44a;
-    --color-context-skill: #56c271;
-    --color-context-compaction: #e07ab0;
+    --color-context-definition: #985ffb;
+    --color-context-assistant: #16c456;
+    --color-context-reminder: #ffd230;
+    --color-context-skill: #32ff7d;
+    --color-context-compaction: #ff3849;
+    --color-context-tool: #ff9500;
     --color-syntax-string: #a5d6ff;
     --color-syntax-number: #79c0ff;
     --color-syntax-keyword: #ff7b72;
@@ -911,10 +917,7 @@ html[data-color-scheme="dark"] {
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.22), 0 1px 3px rgba(0, 0, 0, 0.18);
     /* Dropdown menu / popover panels: three-layer neutral ramp, dark
        strength matching the scale. */
-    --shadow-menu:
-      0 6px 18px rgba(0, 0, 0, 0.2),
-      0 3px 9px rgba(0, 0, 0, 0.24),
-      0 1px 1px rgba(0, 0, 0, 0.24);
+    --shadow-menu: 0 4px 16px rgb(0 0 0 / 10%);
     /* Frosted menu fill — the raised rung at 95% over the shared blur. */
     --color-menu-bg: rgba(41, 41, 41, 0.95);
     --shadow-input: 0 5px 16px -4px rgba(0, 0, 0, 0.07);
@@ -943,7 +946,7 @@ html[data-color-scheme="dark"] { --color-sidebar-tint: rgba(0, 0, 0, 0.22); }
 [data-context-role="reminder"] { --context-color: var(--color-context-reminder); }
 [data-context-role="skill"] { --context-color: var(--color-context-skill); }
 [data-context-role="assistant"] { --context-color: var(--color-context-assistant); }
-[data-context-role="tool"] { --context-color: var(--color-orange); }
+[data-context-role="tool"] { --context-color: var(--color-context-tool); }
 [data-context-role="compaction"] { --context-color: var(--color-context-compaction); }
 @media (prefers-color-scheme: dark) {
   html[data-color-scheme="system"] { --color-sidebar-tint: rgba(0, 0, 0, 0.22); }
@@ -1101,12 +1104,14 @@ html[data-color-scheme="dark"] {
 }
 .mention-pill.mention-file,
 .mention-pill.mention-skill,
+.mention-pill.mention-session[role="button"],
 .attachment-pill[role="button"],
 button.attachment-pill[data-attachment-url] {
   cursor: pointer;
 }
 .mention-pill.mention-file:hover,
 .mention-pill.mention-skill:hover,
+.mention-pill.mention-session[role="button"]:hover,
 .attachment-pill[role="button"]:hover,
 button.attachment-pill[data-attachment-url]:hover {
   text-decoration: underline;
@@ -1800,4 +1805,18 @@ a.mention-folder {
   user-select: none;
   -webkit-user-select: none;
   -webkit-app-region: no-drag;
+}
+
+/* Composer（设计 08 / 12-01–12-07）：卡片圆角 12、控件 32 / 图标 18、弹层 320、正文 15/24。 */
+:root {
+  --radius-composer: var(--radius-lg);
+  --corner-shape-composer: round;
+  --radius-composer-media: var(--radius-md);
+  --radius-composer-media-control: calc(var(--radius-composer-media) - var(--space-1) - var(--p-hairline));
+  --p-composer-media-inset: var(--space-2);
+  --radius-composer-control: 10px;
+  --composer-control-icon-size: 18px;
+  --composer-menu-width: 320px;
+  --content-font-size: calc(15px + var(--md-shift));
+  --content-line-height: round(calc(var(--content-font-size) * 1.6), 1px);
 }

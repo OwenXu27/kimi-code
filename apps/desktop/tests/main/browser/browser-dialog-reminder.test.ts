@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -11,11 +11,15 @@ import {
   type ISessionScopeHandle,
 } from '@moonshot-ai/agent-core-v2';
 import { startServer } from '@moonshot-ai/kap-server';
+import { removeDirectory } from '@moonshot-ai/testkit/fixtures';
+import { HOST_BROWSER_DIALOGS_REMINDER_VARIANT } from '../../../src/main/browser/browser-agent-service';
+import { HostBrowserFeature } from '../../../src/main/browser/browser-feature';
+import { IHostBrowser } from '../../../src/main/browser/browser-host-contract';
 import {
-  DESKTOP_BROWSER_DIALOGS_REMINDER_VARIANT,
   formatBrowserDialogReminder,
-  registerDesktopBrowserDialogReminder,
+  registerBrowserDialogCleanup,
 } from '../../../src/main/browser/browser-dialog-reminder';
+import { createDesktopBrowserHost } from '../../../src/main/browser/browser-host';
 import {
   configureBrowserDialogs,
   forgetBrowserDialogSession,
@@ -42,7 +46,6 @@ afterEach(() => {
   configureBrowserDialogs({ isAgentControlled: () => false });
   resetBrowserDialogsForTest();
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
 });
 
 it('encodes page-controlled paths and URLs so they cannot add reminder lines', () => {
@@ -86,7 +89,7 @@ async function mainAgent(session: ISessionScopeHandle): Promise<IAgentScopeHandl
 
 function reminders(agent: IAgentScopeHandle): string[] {
   return agent.accessor.get(IAgentLoopService).history()
-    .filter(message => message.origin?.kind === 'injection' && message.origin.variant === DESKTOP_BROWSER_DIALOGS_REMINDER_VARIANT)
+    .filter(message => message.origin?.kind === 'injection' && message.origin.variant === HOST_BROWSER_DIALOGS_REMINDER_VARIANT)
     .map(message => JSON.stringify(message.content));
 }
 
@@ -110,16 +113,6 @@ it('injects undelivered dialogs once at the start of a main agent turn, per sess
   vi.stubEnv('KIMI_CODE_EXPERIMENTAL_PERSISTENCE_MINIDB_READMODEL', 'false');
   vi.stubEnv('KIMI_CODE_EXPERIMENTAL_SEARCH_WORKER', 'false');
   const home = await mkdtemp(join(tmpdir(), 'desktop-browser-dialog-reminder-'));
-  const server = await startServer({
-    hostIdentity: { productName: 'test-host', platform: 'test_platform', version: '0.0.0' },
-    homeDir: home,
-    port: 0,
-    logLevel: 'silent',
-  });
-  let controlled = true;
-  configureBrowserDialogs({ isAgentControlled: () => controlled });
-  const sessions = server.core.accessor.get(ISessionManager);
-  const existing = await sessions.create({ workDir: home });
   const queued = new Map<string, BrowserDialogReminder | undefined>();
   const source = {
     collect: vi.fn(async (sessionId: string) => {
@@ -129,7 +122,20 @@ it('injects undelivered dialogs once at the start of a main agent turn, per sess
     }),
     forgetSession: vi.fn(() => forgetBrowserDialogSession(['browser-1'])),
   };
-  const registration = registerDesktopBrowserDialogReminder(server.core, source);
+  const host = createDesktopBrowserHost({ enabled: () => true, onDidChange: () => () => {} }, undefined, source);
+  const server = await startServer({
+    hostIdentity: { productName: 'test-host', platform: 'test_platform', version: '0.0.0' },
+    homeDir: home,
+    port: 0,
+    logLevel: 'silent',
+    seeds: [[IHostBrowser, host]],
+    features: [HostBrowserFeature],
+  });
+  let controlled = true;
+  configureBrowserDialogs({ isAgentControlled: () => controlled });
+  const sessions = server.core.accessor.get(ISessionManager);
+  const existing = await sessions.create({ workDir: home });
+  const registration = registerBrowserDialogCleanup(server.core, source.forgetSession);
   let closed = false;
   try {
     const createdDir = join(home, 'created');
@@ -170,6 +176,6 @@ it('injects undelivered dialogs once at the start of a main agent turn, per sess
   } finally {
     registration.dispose();
     if (!closed) await server.close();
-    await rm(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    await removeDirectory(home);
   }
 }, 30000);

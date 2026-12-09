@@ -1,16 +1,20 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, ref, type App } from 'vue';
+import { createApp, h, nextTick, ref, type App, type SetupContext } from 'vue';
 import { createKimiI18n } from '@moonshot-ai/app-i18n';
 import { IconResolverKey } from '@moonshot-ai/app-ui';
-import type { AppHost } from '@moonshot-ai/app-core/api';
+import type { AppHost, AppWorkspace, WorkspaceGitBranches } from '@moonshot-ai/app-core/api';
 import type { WorkspaceView } from '@moonshot-ai/app-core/client/types';
 import { ModelDisplayKey, SubagentEffortKey } from '@moonshot-ai/app-client/contracts';
 import { hostsStore, workspacesStore } from '@moonshot-ai/app-client/stores';
+import { useNewSessionEnvironment } from '@moonshot-ai/app-client/composables';
+import { initClientApi } from '../../../../packages/app-client/src/client/api';
+import { createFakeKimiWebApi } from '../../../../packages/app-client/src/testing/fakeKimiWebApi';
 
 const mockWorkspacesView = ref<WorkspaceView[]>([]);
 const mockActiveWorkspaceId = ref<string | null>(null);
 const mockVisibleWorkspace = ref<WorkspaceView | null>(null);
+const mockEnvironment = ref<'local' | 'worktree' | 'settingUp' | 'invalid'>('local');
 const mockTrustReadPending = ref(false);
 
 vi.mock('@moonshot-ai/app-client/client', () => ({
@@ -44,6 +48,8 @@ vi.mock('@moonshot-ai/app-client/client', () => ({
     activeTurnEnd: ref(null),
     recentSessionsForWorkspace: () => [],
     activeSessionId: ref(undefined),
+    activeSessionWorktree: ref(undefined),
+    activeSessionEnvironment: mockEnvironment,
     sessionById: () => undefined,
     loadOlderMessages: vi.fn(),
     reorderQueuedPrompts: vi.fn(),
@@ -57,7 +63,6 @@ vi.mock('@moonshot-ai/app-client/composables', async (importOriginal) => {
   return {
     ...actual,
     useComposerAutoFocus: vi.fn(),
-    useEscInterrupt: () => ({ armed: ref(false), reset: vi.fn() }),
     useWorkspaceTrust: () => ({
       trustDenied: ref(false),
       trustReadPending: mockTrustReadPending,
@@ -83,8 +88,11 @@ vi.mock('@moonshot-ai/app-components', async (importOriginal) => {
     ChatPane: stub,
     Composer: {
       props: { sessionSubmitBlockedReason: String },
-      setup: (props: { sessionSubmitBlockedReason?: string }) => () =>
-        h('div', { 'data-test-composer': '' }, props.sessionSubmitBlockedReason),
+      setup: (props: { sessionSubmitBlockedReason?: string }, { slots }: SetupContext) => () =>
+        h('div', { 'data-test-composer': '' }, [
+          h('span', { 'data-test-composer-reason': '' }, props.sessionSubmitBlockedReason),
+          slots['footer-start']?.(),
+        ]),
     },
     ConversationToc: stub,
     KimiCodeWordmark: stub,
@@ -101,12 +109,15 @@ let app: App | undefined;
 let host: HTMLDivElement | undefined;
 
 beforeEach(() => {
+  initClientApi(createFakeKimiWebApi());
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
   mockWorkspacesView.value = [];
   mockActiveWorkspaceId.value = null;
   mockVisibleWorkspace.value = null;
+  mockEnvironment.value = 'local';
   mockTrustReadPending.value = false;
   workspacesStore().workspaces = [];
+  useNewSessionEnvironment().reset();
   hostsStore().byId = {};
   hostsStore().loaded = true;
   hostsStore().connecting = {};
@@ -127,14 +138,18 @@ function sshHost(id: string, extra: Partial<AppHost> = {}): AppHost {
 function mountPane(component: unknown) {
   const onSelectWorkspace = vi.fn();
   const onAddWorkspace = vi.fn();
+  const onInterrupt = vi.fn();
   host = document.createElement('div');
   document.body.append(host);
   app = createApp({
     render: () =>
       h(component as never, {
+        supportsReplyFeedback: false,
         status: { cwd: '/work/local', modelId: 'k2', contextUsage: 0, tokenUsage: { input: 0, output: 0 } },
+        working: false,
         onSelectWorkspace,
         onAddWorkspace,
+        onInterrupt,
       }),
   });
   app.use(createKimiI18n({ locale: 'zh' }));
@@ -142,16 +157,36 @@ function mountPane(component: unknown) {
   app.provide(ModelDisplayKey, (alias: string | undefined) => alias);
   app.provide(SubagentEffortKey, () => undefined);
   app.mount(host);
-  return { el: host, onSelectWorkspace, onAddWorkspace };
+  return { el: host, onSelectWorkspace, onAddWorkspace, onInterrupt };
 }
 
 const localWs: WorkspaceView = { id: 'ws-local', name: 'local-app', root: '/Users/me/local-app', shortPath: '~/local-app', additionalDirs: [], sessionCount: 1 };
 const remoteWs: WorkspaceView = { id: 'ws-remote', name: 'trainer', root: '/home/ubuntu/trainer', shortPath: '/home/ubuntu/trainer', hostId: 'host-gpu', additionalDirs: [], sessionCount: 1 };
 
+const registeredLocalWs: AppWorkspace = { id: 'ws-local', name: 'local-app', root: '/Users/me/local-app', kind: 'managed', additionalDirs: [], sessionCount: 1 };
+const repo: WorkspaceGitBranches = {
+  isRepo: true,
+  remotes: ['origin'],
+  headBranch: 'main',
+  dirty: false,
+  branches: [{ name: 'main', committedAt: '2026-11-18T00:00:00.000Z', remoteRef: 'origin/main' }],
+};
+
 function showProjects(): void {
   mockWorkspacesView.value = [localWs, remoteWs];
   mockActiveWorkspaceId.value = 'ws-local';
   mockVisibleWorkspace.value = localWs;
+}
+
+function showLocalProject(): void {
+  mockWorkspacesView.value = [localWs];
+  mockActiveWorkspaceId.value = 'ws-local';
+  mockVisibleWorkspace.value = localWs;
+  workspacesStore().workspaces = [registeredLocalWs];
+}
+
+function pressEscape(): void {
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
 }
 
 describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane project picker with SSH hosts', (_platform, Pane) => {
@@ -160,7 +195,7 @@ describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane proje
     mockTrustReadPending.value = true;
     const { el } = mountPane(Pane);
     await nextTick();
-    const composer = () => el.querySelector('[data-test-composer]');
+    const composer = () => el.querySelector('[data-test-composer] [data-test-composer-reason]');
     expect(composer()?.textContent).toBe('正在检查信任状态…');
 
     mockTrustReadPending.value = false;
@@ -183,7 +218,8 @@ describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane proje
 
     const rows = [...el.querySelectorAll<HTMLButtonElement>('.ws-list .ws-row')];
     expect(rows.map((row) => row.querySelector('.ws-name')?.textContent)).toEqual(['local-app', 'trainer']);
-    expect(rows[1]?.querySelector('.ui-menu-item__description')?.textContent).toBe('GPU 开发机 · /home/ubuntu/trainer');
+    expect(rows[1]?.querySelector('.ui-menu-item__description')?.textContent).toBe('GPU 开发机｜/home/ubuntu/trainer');
+    expect(rows.map((row) => row.querySelector('.ws-row-lead [data-icon]')?.getAttribute('data-icon'))).toEqual(['folder-closed', 'server']);
 
     const search = el.querySelector<HTMLInputElement>('.ws-search input')!;
     search.value = '10.0.0.8';
@@ -211,7 +247,8 @@ describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane proje
 
     const remoteRow = el.querySelectorAll<HTMLButtonElement>('.ws-list .ws-row')[1]!;
     expect(remoteRow.disabled).toBe(true);
-    expect(remoteRow.querySelector('.ui-menu-item__description')?.textContent).toContain('GPU 开发机 · /home/ubuntu/trainer');
+    expect(remoteRow.querySelector('.ui-menu-item__description')?.textContent).toBe('GPU 开发机｜/home/ubuntu/trainer');
+    expect(remoteRow.title).not.toBe('');
     remoteRow.click();
     await nextTick();
     expect(onSelectWorkspace).not.toHaveBeenCalled();
@@ -231,5 +268,52 @@ describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane proje
     await nextTick();
     expect(onAddWorkspace).toHaveBeenCalledOnce();
     expect(el.querySelector('.ws-panel')).toBeNull();
+  });
+});
+
+describe('desktop ConversationPane worktree create flow', () => {
+  it('places the Environment button right of the project selector and the branch button after it in the composer footer', async () => {
+    showLocalProject();
+    const store = useNewSessionEnvironment();
+    store.branchesByWorkspace = { 'ws-local': { status: 'ready', info: repo } };
+
+    const { el } = mountPane(DesktopConversationPane);
+    await nextTick();
+
+    const row = el.querySelector<HTMLElement>('[data-test-composer]')!;
+    const footerItems = () => [...row.children].filter((child) => !child.hasAttribute('data-test-composer-reason'));
+    expect(footerItems().map((child) => child.className.split(' ')[0])).toEqual(['ws-anchor', 'wce']);
+    expect(row.querySelector('.wce-chip-name')?.textContent).toBe('本地');
+    expect(row.querySelector('.wsb')).toBeNull();
+
+    store.selectEnvironment('worktree');
+    await nextTick();
+    expect(footerItems().map((child) => child.className.split(' ')[0])).toEqual(['ws-anchor', 'wce', 'wsb']);
+    expect(row.querySelector('.wce-chip-name')?.textContent).toBe('工作树');
+    expect(row.querySelector('.wsb-chip-name')?.textContent).toBe('main');
+  });
+
+  it('hides both buttons when there is no project', async () => {
+    const { el } = mountPane(DesktopConversationPane);
+    await nextTick();
+    expect(el.querySelector('.wce')).toBeNull();
+    expect(el.querySelector('.wsb')).toBeNull();
+  });
+
+  it('stops worktree creation on a double Esc even though no turn is running', async () => {
+    showLocalProject();
+    const { onInterrupt } = mountPane(DesktopConversationPane);
+    await nextTick();
+
+    pressEscape();
+    pressEscape();
+    expect(onInterrupt).not.toHaveBeenCalled();
+
+    mockEnvironment.value = 'settingUp';
+    await nextTick();
+    pressEscape();
+    expect(onInterrupt).not.toHaveBeenCalled();
+    pressEscape();
+    expect(onInterrupt).toHaveBeenCalledTimes(1);
   });
 });

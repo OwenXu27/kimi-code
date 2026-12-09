@@ -13,7 +13,7 @@ const props = defineProps<{
   filePath?: string;
 }>();
 
-const openInService = inject(OpenInServiceKey);
+const openInService = inject(OpenInServiceKey, undefined);
 
 const openTargetPath = computed(() => props.filePath ?? props.workDir);
 const hasTarget = computed(() => Boolean(openTargetPath.value && openTargetPath.value.trim().length > 0));
@@ -208,11 +208,10 @@ async function copyPath(): Promise<void> {
   display: inline-flex;
   align-items: stretch;
   flex: none;
-  height: 26px;
+  height: var(--icon-button-sm);
   border: var(--p-hairline) solid var(--color-line);
   border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-xs);
+  background: var(--color-bg);
   overflow: hidden;
 }
 .open-in,
@@ -230,12 +229,12 @@ async function copyPath(): Promise<void> {
   cursor: pointer;
   padding: 0;
 }
-.open-in-main { width: 30px; }
-.open-in-caret { width: 22px; }
+.open-in-main { width: var(--icon-button-sm); }
+.open-in-caret { width: var(--space-5); }
 .open-in-main:hover:not(:disabled),
 .open-in-caret:hover:not(:disabled) {
-  background: var(--color-hover);
-  color: var(--color-text-strong);
+  background: var(--color-fill-1);
+  color: var(--color-text);
 }
 .open-in-main:focus-visible,
 .open-in-caret:focus-visible {
@@ -244,15 +243,18 @@ async function copyPath(): Promise<void> {
 }
 .open-in-main:disabled,
 .open-in-caret:disabled { cursor: default; opacity: 0.5; }
-.open-in.open .open-in-caret { background: var(--color-selected); color: var(--color-text-strong); }
+.open-in.open .open-in-caret { background: var(--color-fill-2); color: var(--color-text); }
+.open-in-main :deep(svg) { width: var(--p-ic-dock); height: var(--p-ic-dock); }
+.open-in-caret :deep(svg) { width: var(--p-ic-sm); height: var(--p-ic-sm); }
 .open-in-sep {
   flex: none;
   width: var(--p-hairline);
-  margin: 5px 0;
+  margin: var(--space-1-5) 0;
   background: var(--color-line);
 }
-.open-in-icon { width: 16px; height: 16px; border-radius: 4px; }
+.open-in-icon { width: var(--p-ic-dock); height: var(--p-ic-dock); border-radius: var(--radius-xs); }
 
-.om-icon { width: 16px; height: 16px; flex: none; border-radius: 4px; }
+.open-in-menu { width: 200px; min-width: 0; }
+.om-icon { width: var(--p-ic-md); height: var(--p-ic-md); flex: none; border-radius: var(--radius-xs); }
 .om-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

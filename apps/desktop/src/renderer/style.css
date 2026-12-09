@@ -188,13 +188,21 @@ summary {
   /* Left clearance for top-strip headers while the sidebar is collapsed:
      clears the floating sidebar toggle plus the new-chat shortcut beside
      it; the macOS variant adds the hidden-titlebar traffic-light inset
-     (the toggle sits at 72px there, and moves to the window edge in
-     fullscreen — the fullscreen rules fall back to the base value).
+     (traffic lights end at 71px, then 12 → sidebar toggle + new chat (gap 4)
+     → 12 → title; in fullscreen the toggle moves to the window edge and the
+     fullscreen rules fall back to the base value).
      Single source for the conversation header, the session admin head,
      and the focus-mode panel tab bar (all in App.vue) — adjust here and
      all three move together. */
-  --header-collapsed-clearance: 78px;
-  --header-collapsed-clearance-macos: 146px;
+  --header-toggle-left: var(--space-4);
+  --header-toggle-left-macos: calc(71px + var(--space-3));
+  --header-collapsed-clearance: calc(var(--header-toggle-left) + 2 * var(--icon-button-sm) + var(--space-1) + var(--space-3));
+  --header-collapsed-clearance-macos: calc(var(--header-toggle-left-macos) + 2 * var(--icon-button-sm) + var(--space-1) + var(--space-3));
+}
+
+.app.history-nav {
+  --header-collapsed-clearance: calc(var(--header-toggle-left) + 4 * var(--icon-button-sm) + 2 * var(--space-1) + var(--space-3));
+  --header-collapsed-clearance-macos: calc(var(--header-toggle-left-macos) + 4 * var(--icon-button-sm) + 2 * var(--space-1) + var(--space-3));
 }
 
 /* -- icon primitive ------------------------------------------------------------

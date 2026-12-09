@@ -3,13 +3,18 @@ import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import './lib/anchored-menu.css';
 import type { Session } from '@moonshot-ai/app-core/client/types';
-import { copyTextToClipboard, sessionLink, sessionLinksSupported } from '@moonshot-ai/app-core/lib';
-import { Badge, Icon, IconButton, Menu, MenuItem, Spinner, StatusDot, Tooltip, useImeComposition } from '@moonshot-ai/app-ui';
+import { copyTextToClipboard, isWorktreeSession, sessionLink, sessionLinksSupported } from '@moonshot-ai/app-core/lib';
+import { Icon, IconButton, Menu, MenuItem, StatusDot, Tooltip, useImeComposition } from '@moonshot-ai/app-ui';
 import { applySessionEmoji, splitSessionEmoji } from '@moonshot-ai/app-core/lib';
 import SessionEmojiPicker from './SessionEmojiPicker.vue';
 import WorkspaceIcon from './WorkspaceIcon.vue';
+import TruncationTip from './sidebar/TruncationTip.vue';
+import { isTextTruncated, useTruncationTip } from './sidebar/useTruncationTip';
+import SessionHoverCard from './worktree/SessionHoverCard.vue';
+import SessionWorktreeIcon from './worktree/SessionWorktreeIcon.vue';
+import { useSessionHoverCard } from './sidebar/useSessionHoverCard';
 import { track } from '@moonshot-ai/app-client/contracts';
-import { configStore, sessionViewsStore } from '@moonshot-ai/app-client/stores';
+import { configStore, sessionsStore, sessionViewsStore } from '@moonshot-ai/app-client/stores';
 import { useSidebarTabs } from '@moonshot-ai/app-core/composables';
 import { sessionDisplayStatus } from '@moonshot-ai/app-core/lib';
 
@@ -73,7 +78,7 @@ const subLabel = computed(() =>
     : (props.session.workspaceName ?? props.session.cwdLabel),
 );
 const showSubRow = computed(() => isFlat.value || showPinnedSubRow.value);
-const showSubIcon = computed(() => !props.compactPinned || props.session.hostId !== undefined);
+const showSubIcon = computed(() => props.session.hostId !== undefined);
 const showCompactPr = computed(
   () => props.compactPinned && !showSubRow.value && !renaming.value && Boolean(props.session.pullRequest),
 );
@@ -89,15 +94,42 @@ const displayStatus = computed(() =>
         lastTurnReason: props.session.lastTurnReason,
       }),
 );
-const showQuestionBadge = computed(() => displayStatus.value === 'awaiting-question');
-const showApprovalBadge = computed(() => displayStatus.value === 'awaiting-approval');
-const showAbortedBadge = computed(() => displayStatus.value === 'aborted');
-const showBusySpinner = computed(() => displayStatus.value === 'running');
-const showUnreadDot = computed(() => displayStatus.value === 'unread');
-const hasStatus = computed(() => displayStatus.value !== 'idle');
-const hasBadge = computed(
-  () => showQuestionBadge.value || showApprovalBadge.value || showAbortedBadge.value,
+const environment = computed(() => (renaming.value ? undefined : props.session.environment));
+const settingUp = computed(() => environment.value === 'settingUp');
+const environmentLabel = computed(() => {
+  if (environment.value === 'invalid') return t('worktreeSession.rowInvalid');
+  if (environment.value === 'settingUp') return t('worktreeSession.rowSettingUp');
+  return t('worktreeSession.rowWorktree');
+});
+const rowStatus = computed(() =>
+  settingUp.value && (displayStatus.value === 'idle' || displayStatus.value === 'unread')
+    ? ('running' as const)
+    : displayStatus.value,
 );
+const statusTooltip = computed(() => {
+  switch (rowStatus.value) {
+    case 'awaiting-question':
+      return t('workspace.awaitingAnswerTitle');
+    case 'awaiting-approval':
+      return t('workspace.awaitingPermissionTitle');
+    case 'aborted':
+      return t('workspace.abortedTitle');
+    default:
+      return null;
+  }
+});
+const statusLabel = computed(() => {
+  switch (rowStatus.value) {
+    case 'awaiting-question':
+      return t('workspace.awaitingAnswer');
+    case 'awaiting-approval':
+      return t('workspace.awaitingPermission');
+    case 'aborted':
+      return t('workspace.aborted');
+    default:
+      return null;
+  }
+});
 
 const menuOpen = ref(false);
 const menuRef = ref<InstanceType<typeof Menu> | null>(null);
@@ -111,6 +143,7 @@ function onDocClick(e: MouseEvent): void {
 
 async function openMenu(): Promise<void> {
   closePicker();
+  dismissHover();
   menuOpen.value = true;
   setTimeout(() => document.addEventListener('mousedown', onDocClick), 0);
   window.addEventListener('resize', closeMenu);
@@ -137,20 +170,52 @@ const displayText = computed(() => {
 });
 const titleRef = ref<HTMLElement | null>(null);
 const titleInnerRef = ref<HTMLElement | null>(null);
-function onTitleEnter(): void {
-  const box = titleRef.value;
-  const inner = titleInnerRef.value;
-  if (box === null || inner === null) return;
-  const over = inner.scrollWidth - box.clientWidth;
-  if (over <= 2) {
-    box.classList.remove('scrollable');
+const rowRef = ref<HTMLElement | null>(null);
+const { tip: titleTip, schedule: scheduleTitleTip, hide: hideTitleTip } = useTruncationTip();
+const {
+  open: hoverCardOpen,
+  cardStyle: hoverCardStyle,
+  setCardEl: setHoverCardEl,
+  scheduleOpen: scheduleHoverCard,
+  cancelClose: cancelHoverCardClose,
+  scheduleClose: scheduleHoverCardClose,
+  close: closeHoverCard,
+} = useSessionHoverCard();
+const sessionRecord = computed(() => sessionsStore().sessions.find((item) => item.id === props.session.id));
+const hasHoverCard = computed(
+  () =>
+    props.session.environment !== undefined ||
+    isWorktreeSession(sessionRecord.value) ||
+    Boolean(props.session.pullRequest ?? sessionRecord.value?.pullRequest),
+);
+function onRowEnter(): void {
+  const row = rowRef.value;
+  if (row === null || renaming.value || menuOpen.value || pickerOpen.value) return;
+  if (hasHoverCard.value) {
+    scheduleHoverCard(row);
     return;
   }
-  const fade = parseFloat(getComputedStyle(box).getPropertyValue('--sb-fade'));
-  const distance = over + (Number.isFinite(fade) ? fade : 0) + 8;
-  box.style.setProperty('--sb-scroll-d', `${-distance}px`);
-  box.style.setProperty('--sb-scroll-dur', `${Math.round(distance * 25)}ms`);
-  box.classList.add('scrollable');
+  scheduleTitleTip(row, props.session.title, () => {
+    const box = titleRef.value;
+    const inner = titleInnerRef.value;
+    return box !== null && inner !== null && isTextTruncated(box, inner);
+  });
+}
+function onRowLeave(): void {
+  hideTitleTip();
+  scheduleHoverCardClose();
+}
+function dismissHover(): void {
+  hideTitleTip();
+  closeHoverCard();
+}
+function onRowSelect(): void {
+  dismissHover();
+  emit('select', props.session.id);
+}
+function onRowDragStart(event: DragEvent): void {
+  dismissHover();
+  emit('dragstart', props.session.id, event);
 }
 const pickerOpen = ref(false);
 const pickerVia = ref<'menu' | 'icon'>('menu');
@@ -195,6 +260,7 @@ async function openPicker(
     return;
   }
   closeMenu();
+  dismissHover();
   pickerAnchor = anchor ?? null;
   pickerOpen.value = true;
   setTimeout(() => document.addEventListener('mousedown', onPickerDocClick), 0);
@@ -271,6 +337,7 @@ const { handleCompositionStart, handleCompositionEnd, isComposingKeyEvent } = us
 async function startRename(): Promise<void> {
   closeMenu();
   closePicker();
+  dismissHover();
   renaming.value = true;
   renameValue.value = props.session.title;
   await nextTick();
@@ -448,12 +515,22 @@ defineExpose({ closeMenu });
 
 function openPullRequest(): void {
   const url = props.session.pullRequest?.url;
+  if (isWorktreeSession(sessionRecord.value)) {
+    track('worktree_artifact_opened', {
+      target: 'pr',
+      source: 'session_row',
+      outcome: url ? 'ok' : 'error',
+    });
+  } else {
+    track('session_menu_action', { action: 'openPr' });
+  }
   if (url) window.open(url, '_blank', 'noopener');
 }
 </script>
 
 <template>
   <div
+    ref="rowRef"
     class="se"
     :class="{
       on: active,
@@ -461,18 +538,19 @@ function openPullRequest(): void {
       'compact-pinned': compactPinned,
       'has-sub': showSubRow,
       'has-compact-pr': showCompactPr,
-      'has-badge': hasBadge,
+      'env-invalid': environment === 'invalid',
     }"
-    @click="emit('select', session.id)"
-    @contextmenu="onRowContextMenu"
-    @dragstart="emit('dragstart', session.id, $event)"
-    @mouseenter="onTitleEnter"
+    @click="onRowSelect"
+    @contextmenu="dismissHover(); onRowContextMenu($event)"
+    @dragstart="onRowDragStart"
+    @mouseenter="onRowEnter"
+    @mouseleave="onRowLeave"
   >
     <div class="row">
       <Tooltip :text="compactWorkspaceTooltip">
         <div class="row-main">
           <span v-if="!isFlat" class="lead">
-            <Icon v-if="compactPinned" class="lead-icon" name="message" />
+            <Icon v-if="compactPinned" class="lead-icon" name="message" size="ml" />
           </span>
 
           <div class="left">
@@ -533,38 +611,33 @@ function openPullRequest(): void {
       </button>
 
       <span v-if="!renaming" class="act">
-        <Tooltip :text="t('workspace.awaitingAnswerTitle')">
-          <Badge
-            v-if="showQuestionBadge"
-            variant="info"
-            size="sm"
-          >
-            {{ t('workspace.awaitingAnswer') }}
-          </Badge>
+        <SessionWorktreeIcon
+          v-if="environment"
+          class="wt"
+          size="sm"
+          :slashed="environment === 'invalid'"
+          :label="environmentLabel"
+          :data-environment="environment"
+        />
+        <Tooltip v-if="rowStatus !== 'idle'" :text="statusTooltip">
+          <span class="st" :data-status="rowStatus">
+            <span
+              v-if="rowStatus === 'running'"
+              class="st-dot st-dot--running"
+              role="status"
+              :aria-label="t('common.loading')"
+            />
+            <StatusDot
+              v-else-if="rowStatus === 'unread'"
+              status="unread"
+              size="sm"
+              data-testid="session-unread"
+            />
+            <StatusDot v-else-if="rowStatus === 'aborted'" class="st-dot--failed" status="error" size="sm" />
+            <StatusDot v-else class="st-dot--awaiting" status="suspended" size="sm" />
+            <span v-if="statusLabel" class="st-label">{{ statusLabel }}</span>
+          </span>
         </Tooltip>
-        <Tooltip :text="t('workspace.awaitingPermissionTitle')">
-          <Badge
-            v-if="showApprovalBadge"
-            variant="warning"
-            size="sm"
-          >
-            {{ t('workspace.awaitingPermission') }}
-          </Badge>
-        </Tooltip>
-        <Tooltip :text="t('workspace.abortedTitle')">
-          <Badge
-            v-if="showAbortedBadge"
-            variant="danger"
-            size="sm"
-          >
-            {{ t('workspace.aborted') }}
-          </Badge>
-        </Tooltip>
-        <span v-if="!hasStatus" class="ts">{{ session.time }}</span>
-        <span v-else-if="showBusySpinner || showUnreadDot" class="st">
-          <Spinner v-if="showBusySpinner" size="sm" />
-          <StatusDot v-else status="unread" data-testid="session-unread" />
-        </span>
         <span v-if="!renaming" class="ha">
           <template v-if="stateTag === 'done'">
             <Tooltip :text="t('sidebar.reopen')">
@@ -685,6 +758,19 @@ function openPullRequest(): void {
       </Transition>
     </Teleport>
 
+    <TruncationTip :tip="titleTip" />
+
+    <Teleport to="body">
+      <SessionHoverCard
+        v-if="hoverCardOpen"
+        :ref="setHoverCardEl"
+        :session="session"
+        :style="hoverCardStyle"
+        @mouseenter="cancelHoverCardClose"
+        @mouseleave="scheduleHoverCardClose"
+      />
+    </Teleport>
+
     <!-- Emoji picker — teleported like the right-click menu so the collapsing
          `.group-sessions` list's `overflow: hidden` can't clip it. -->
     <Teleport to="body">
@@ -707,18 +793,19 @@ function openPullRequest(): void {
 <style scoped>
 .se {
   --se-pad-x: var(--space-2);
+  --se-pad-y: var(--sb-row-pad-y, var(--space-1-5));
   display: block;
   margin: 0;
-  padding: 8px var(--se-pad-x);
-  border-radius: var(--radius-sm);
+  padding: var(--se-pad-y) var(--se-pad-x);
+  border-radius: var(--radius-md);
   font-family: var(--font-ui);
   color: var(--color-text);
   cursor: pointer;
   position: relative;
 }
-.se:hover { background: var(--sb-hover, var(--color-hover)); color: var(--color-text); }
+.se:hover { background: var(--sb-hover, var(--color-fill-1)); color: var(--color-text); }
 .se.on {
-  background: var(--sb-selected, var(--color-selected));
+  background: var(--sb-selected, var(--color-fill-2));
   color: var(--color-text);
 }
 
@@ -745,20 +832,33 @@ function openPullRequest(): void {
 }
 
 .lead {
-  width: var(--sb-gutter, 16px);
+  width: var(--sb-gutter, var(--p-ic-lead));
   flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 .lead-icon {
-  color: var(--color-text-muted);
-}
-.se.compact-pinned.has-sub {
-  padding: var(--space-1-5) var(--se-pad-x);
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
+  color: currentColor;
 }
 .se.has-compact-pr:hover .act {
-  min-width: calc(2 * var(--icon-button-sm) + 2px - (var(--se-pad-x) - var(--sb-action-inset, 3px)));
+  min-width: calc(2 * var(--icon-button-sm) - (var(--se-pad-x) - var(--sb-action-inset, 3px)));
+}
+.se.env-invalid .t {
+  color: var(--color-text-faint);
+}
+.act .wt {
+  color: var(--color-text-faint);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.se:hover .act .wt {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    visibility 0s linear var(--duration-fast);
 }
 .ha .complete-btn:hover {
   color: var(--color-success);
@@ -767,47 +867,27 @@ function openPullRequest(): void {
 .t {
   --sb-fade: 0px;
   --sb-fade-len: 16px;
-  --sb-fade-l: 0px;
   color: inherit;
-  font-size: var(--text-sm);
-  font-weight: 450;
-  line-height: var(--leading-tight);
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+  line-height: var(--lh-b2);
   user-select: none;
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: clip;
   white-space: nowrap;
-  -webkit-mask-image: linear-gradient(to right, transparent, var(--color-text-strong) var(--sb-fade-l), var(--color-text-strong) calc(100% - var(--sb-fade) - var(--sb-fade-len)), transparent calc(100% - var(--sb-fade)));
-  mask-image: linear-gradient(to right, transparent, var(--color-text-strong) var(--sb-fade-l), var(--color-text-strong) calc(100% - var(--sb-fade) - var(--sb-fade-len)), transparent calc(100% - var(--sb-fade)));
-}
-.se:hover .t.scrollable {
-  --sb-fade-l: 10px;
+  -webkit-mask-image: linear-gradient(to right, var(--color-text-strong) calc(100% - var(--sb-fade) - var(--sb-fade-len)), transparent calc(100% - var(--sb-fade)));
+  mask-image: linear-gradient(to right, var(--color-text-strong) calc(100% - var(--sb-fade) - var(--sb-fade-len)), transparent calc(100% - var(--sb-fade)));
 }
 .t-inner {
   display: block;
   width: max-content;
   min-width: 100%;
-  transition: transform 160ms linear;
-}
-.se:hover .t.scrollable .t-inner {
-  transform: translateX(var(--sb-scroll-d, 0px));
-  transition-duration: var(--sb-scroll-dur, 0ms);
-  transition-delay: 300ms;
-}
-@media (prefers-reduced-motion: reduce) {
-  .se:hover .t.scrollable .t-inner {
-    transform: none;
-    transition-delay: 0s;
-  }
 }
 .se:hover .t {
   --sb-fade: 34px;
   --sb-fade-len: 26px;
-}
-.se.has-badge:hover .t {
-  --sb-fade: 0px;
-  --sb-fade-len: 16px;
 }
 
 .t .emoji {
@@ -822,15 +902,14 @@ function openPullRequest(): void {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  margin: var(--space-1) 0 0;
+  margin: 0;
   color: var(--color-text-faint);
   font-size: var(--text-xs);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-c1);
   user-select: none;
 }
 .sub--pinned {
-  margin-top: var(--space-05);
-  padding-left: calc(var(--sb-gutter, 16px) + var(--sb-gap, 6px));
+  padding-left: calc(var(--sb-gutter, var(--p-ic-lead)) + var(--sb-gap, 6px));
 }
 .sub-icon {
   flex: none;
@@ -842,35 +921,29 @@ function openPullRequest(): void {
   align-items: center;
   gap: var(--space-05);
   flex: none;
-  padding: 1px var(--space-1);
-  border: var(--p-hairline) solid var(--color-line);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-sunken);
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: none;
   color: var(--color-text-muted);
   font-family: var(--font-ui);
-  font-size: var(--text-2xs);
+  font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  line-height: 1;
+  line-height: var(--lh-c1);
   cursor: pointer;
-}
-.pr:hover {
-  border-color: var(--color-line-strong);
 }
 .pr:focus-visible {
   outline: none;
   box-shadow: var(--p-focus-ring);
 }
-.pr--open,
-.pr--open:hover {
-  background: var(--color-success-soft);
-  border-color: var(--color-success-bd);
+.pr--open {
   color: var(--color-success);
 }
-.pr--merged,
-.pr--merged:hover {
-  background: var(--color-done-soft);
-  border-color: var(--color-done-bd);
+.pr--merged {
   color: var(--color-done);
+}
+.se.flat:hover .sub .pr {
+  display: none;
 }
 .sub-text {
   flex: 1;
@@ -880,16 +953,6 @@ function openPullRequest(): void {
   text-overflow: clip;
   -webkit-mask-image: linear-gradient(to right, var(--color-text-strong) calc(100% - 16px), transparent);
   mask-image: linear-gradient(to right, var(--color-text-strong) calc(100% - 16px), transparent);
-}
-
-.ts {
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
-  font-family: var(--font-ui);
-  font-weight: 475;
-  line-height: var(--leading-tight);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .act {
@@ -902,6 +965,9 @@ function openPullRequest(): void {
   gap: var(--sb-gap, 6px);
   min-width: var(--icon-button-sm);
 }
+.act:not(:has(.st)) {
+  min-width: 0;
+}
 .act .ha {
   position: absolute;
   top: 0;
@@ -909,7 +975,7 @@ function openPullRequest(): void {
   right: calc(var(--sb-action-inset, 3px) - var(--se-pad-x));
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
   opacity: 0;
   visibility: hidden;
   border-radius: var(--radius-sm);
@@ -922,34 +988,55 @@ function openPullRequest(): void {
   visibility: visible;
   transition: opacity var(--duration-fast) var(--ease-out);
 }
-.act .ts {
-  transition: opacity var(--duration-fast) var(--ease-out);
+.se.flat .act {
+  position: static;
 }
-.se:hover .act .ts {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity var(--duration-fast) var(--ease-out),
-    visibility 0s linear var(--duration-fast);
+.se.flat .act .ha {
+  right: var(--sb-action-inset, 3px);
 }
 
 .act .st {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  width: var(--p-ic-md);
+  margin-right: -1px;
   transition: opacity var(--duration-fast) var(--ease-out);
+}
+.st-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.st[data-status="awaiting-question"] .st-dot--awaiting {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--color-warning);
+}
+.st-dot--running {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--color-text-faint);
+  animation: st-blink 1.2s ease-in-out infinite;
+}
+@keyframes st-blink {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-dot--running {
+    animation: none;
+  }
 }
 .se:hover .act .st {
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity var(--duration-fast) var(--ease-out),
-    visibility 0s linear var(--duration-fast);
-}
-
-.act .ui-badge {
-  transition: opacity var(--duration-fast) var(--ease-out);
-}
-.se:hover .act .ui-badge {
   opacity: 0;
   visibility: hidden;
   transition:
@@ -963,18 +1050,23 @@ function openPullRequest(): void {
   align-items: center;
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
+  min-height: calc(var(--lh-b2) + 2 * var(--se-pad-y));
+  margin-block: calc(-1 * var(--se-pad-y));
+  margin-inline-start: calc(-1 * var(--space-1));
   background: var(--color-bg);
   border: var(--p-hairline) solid var(--color-accent);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
 }
 .rename-input {
   flex: 1;
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
   color: var(--color-text);
   background: transparent;
   border: none;
-  padding: 1px 4px;
+  padding: 0 var(--space-1);
   outline: none;
   min-width: 0;
 }
@@ -1018,7 +1110,7 @@ function openPullRequest(): void {
 }
 .gen-title-btn {
   flex: none;
-  margin-right: 1px;
+  margin-right: calc((var(--lh-b2) + 2 * var(--se-pad-y) - var(--icon-button-sm)) / 2);
   color: var(--color-accent);
 }
 .gen-title-btn:hover:not(:disabled) {
@@ -1028,12 +1120,11 @@ function openPullRequest(): void {
 
 .sessions .se {
   margin: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   --se-pad-x: calc(var(--sb-pad-x, 20px) - var(--sb-inset, 12px));
-  padding: 8px var(--se-pad-x);
+  padding: var(--se-pad-y) var(--se-pad-x);
 }
-.sessions .se.flat + .se.flat {
+.se + .se {
   margin-top: var(--space-05);
 }
-.sessions .se .rename-input { border-radius: var(--radius-sm); font-family: var(--font-ui); }
 </style>

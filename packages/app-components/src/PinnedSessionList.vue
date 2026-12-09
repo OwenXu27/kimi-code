@@ -10,6 +10,7 @@ import type {
   SessionListRowMeasure,
 } from '@moonshot-ai/app-core/lib';
 import {
+  followUiPreferences,
   loadPinnedCollapsed,
   loadPinnedSessionDisplayMode,
   isNoopGesture,
@@ -26,6 +27,7 @@ import {
   savePinnedSessionDisplayMode,
   sessionsListMinHeight,
   STORAGE_KEYS,
+  UI_PREFERENCE_KEYS,
 } from '@moonshot-ai/app-core/lib';
 import { useAppearance } from '@moonshot-ai/app-core/composables';
 import { useResizable } from '@moonshot-ai/app-client/composables';
@@ -67,6 +69,15 @@ const emit = defineEmits<{
 
 const collapsed = ref(loadPinnedCollapsed());
 const displayMode = ref<PinnedSessionDisplayMode>(loadPinnedSessionDisplayMode());
+onBeforeUnmount(
+  followUiPreferences(
+    [UI_PREFERENCE_KEYS.sidebarPinnedCollapsed, UI_PREFERENCE_KEYS.sidebarPinnedSessionDisplayMode],
+    () => {
+      collapsed.value = loadPinnedCollapsed();
+      displayMode.value = loadPinnedSessionDisplayMode();
+    },
+  ),
+);
 const showPinnedWorkspace = computed(() => displayMode.value === 'workspace');
 
 const menuRef = ref<InstanceType<typeof Menu> | null>(null);
@@ -724,19 +735,9 @@ const {
 </template>
 
 <style scoped>
-.pinned-options {
-  color: var(--color-text-quaternary);
-}
-.pinned-options:hover,
 .pinned-options.open {
-  color: var(--color-text-muted);
-}
-.pinned-options.open {
-  background: var(--color-hover);
-}
-.pinned-options svg {
-  width: 13px;
-  height: 13px;
+  color: var(--color-text);
+  background: var(--color-fill-2);
 }
 
 .pinned-rows {
@@ -873,13 +874,11 @@ const {
 .pin-row :deep(.se) {
   --se-pad-x: calc(var(--sb-pad-x, 16px) - var(--sb-inset, 8px));
 }
-.pinned--workspace .pin-row + .pin-row {
+.pin-row + .pin-row,
+.pin-row + .pin-workspace,
+.pin-workspace + .pin-row,
+.pin-workspace + .pin-workspace {
   padding-top: var(--space-05);
-}
-.pinned--workspace .pin-row + .pin-workspace,
-.pinned--workspace .pin-workspace + .pin-row,
-.pinned--workspace .pin-workspace + .pin-workspace {
-  padding-top: var(--space-1-5);
 }
 .pin-row.drop-before,
 .pin-workspace.drop-before {

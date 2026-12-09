@@ -1,16 +1,14 @@
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useContextInspector } from '@moonshot-ai/app-core/composables';
-import type { CompactPhase } from '@moonshot-ai/app-components/support';
-import { sessionInfoStore } from '@moonshot-ai/app-client/stores';
-import type { PanelTab } from '@moonshot-ai/app-client/composables';
-import type { PanelLauncherType } from '@moonshot-ai/app-client/panel';
+import { sessionsStore, workspacesStore } from '@moonshot-ai/app-client/stores';
+import { sessionWorktreeDisplay, type CompactPhase } from '@moonshot-ai/app-components/support';
+import { useSessionInfo, type PanelTab } from '@moonshot-ai/app-client/composables';
 import SessionInfoContext from './SessionInfoContext.vue';
 import SessionInfoFolder from './SessionInfoFolder.vue';
 import SessionInfoTabs from './SessionInfoTabs.vue';
 import type { SessionInfoMode } from '../../composables/useSessionInfoLayout';
-import type { PanelLauncherItem } from '../../lib/panelLauncher';
 
 const props = withDefaults(defineProps<{
   sessionId: string;
@@ -22,63 +20,84 @@ const props = withDefaults(defineProps<{
   hasMessages?: boolean;
   compactPhase?: CompactPhase;
   tabs?: PanelTab[];
-  available?: PanelLauncherItem[];
 }>(), {
   running: false,
   hasMessages: true,
   compactPhase: 'idle',
   tabs: () => [],
-  available: () => [],
 });
 
 const emit = defineEmits<{
   openPr: [url: string];
   openDiff: [root: string];
   activate: [id: string];
-  open: [type: PanelLauncherType];
   showTabs: [];
   compact: [];
 }>();
 
 const { t } = useI18n();
 const { contextInspectorEnabled } = useContextInspector();
-const store = sessionInfoStore();
-const rows = computed(() => store.rows(props.sessionId));
-const contextState = computed(() => store.contextState?.(props.sessionId));
-const showFolders = ref(false);
-let folderLoadingTimer: ReturnType<typeof setTimeout> | undefined;
-watch(() => rows.value.map(row => row.state.status), (statuses) => {
-  if (folderLoadingTimer !== undefined) clearTimeout(folderLoadingTimer);
-  folderLoadingTimer = undefined;
-  showFolders.value = statuses.some(status => status === 'ready' || status === 'error');
-  if (showFolders.value || !statuses.includes('loading')) return;
-  folderLoadingTimer = setTimeout(() => {
-    showFolders.value = true;
-    folderLoadingTimer = undefined;
-  }, 150);
-}, { immediate: true });
-onScopeDispose(() => {
-  if (folderLoadingTimer !== undefined) clearTimeout(folderLoadingTimer);
-});
+const {
+  rows: sessionInfoRows,
+  contextState: sessionInfoContextState,
+  foldersForSession,
+  observe,
+  unobserve,
+  observeContext,
+  unobserveContext,
+  refreshContext,
+  refreshing: sessionInfoRefreshing,
+  refresh: refreshSessionInfo,
+} = useSessionInfo();
+const rows = computed(() => sessionInfoRows(props.sessionId));
+const contextState = computed(() => sessionInfoContextState(props.sessionId));
+const showContext = computed(() => Boolean(props.sessionId) && contextInspectorEnabled.value);
+const foldersDivided = computed(() => showContext.value || props.tabs.length > 0);
 const folderSignature = computed(() =>
-  JSON.stringify(store.foldersForSession(props.sessionId).map(folder => [folder.path, folder.primary])),
+  JSON.stringify(foldersForSession(props.sessionId).map(folder => [folder.path, folder.primary])),
 );
 
 watch(
   [() => props.sessionId, folderSignature],
   ([sessionId], _previous, onCleanup) => {
-    void store.observe(sessionId, store.foldersForSession(sessionId));
-    onCleanup(() => store.unobserve(sessionId));
+    void observe(sessionId, foldersForSession(sessionId));
+    onCleanup(() => unobserve(sessionId));
   },
   { immediate: true },
+);
+
+const session = computed(() => sessionsStore().sessions.find(item => item.id === props.sessionId));
+const worktree = computed(() => sessionWorktreeDisplay(session.value));
+const projectName = computed(() => {
+  const current = session.value;
+  if (current === undefined || worktree.value === null) return null;
+  const workspaces = workspacesStore();
+  const id = workspaces.workspaceIdForSession(current);
+  return workspaces.mergedWorkspaces.find((item) => item.id === id)?.name ?? null;
+});
+const primaryStatus = computed(() => rows.value.find(row => row.primary)?.state.status);
+const refreshing = computed(() => sessionInfoRefreshing(props.sessionId));
+
+function refresh(): void {
+  void refreshSessionInfo(props.sessionId);
+}
+
+watch(
+  () => [props.sessionId, session.value?.worktree?.missing === true] as const,
+  ([sessionId, missing], [previousSessionId, previousMissing]) => {
+    if (sessionId !== previousSessionId || missing === previousMissing) return;
+    const known = primaryStatus.value;
+    if (known === undefined || known === 'loading' || missing === (known === 'missing')) return;
+    void refreshSessionInfo(sessionId);
+  },
 );
 
 watch(
   [() => props.sessionId, contextInspectorEnabled],
   ([sessionId, enabled], _previous, onCleanup) => {
     if (!sessionId || !enabled) return;
-    void store.observeContext?.(sessionId);
-    onCleanup(() => store.unobserveContext?.(sessionId));
+    void observeContext(sessionId);
+    onCleanup(() => unobserveContext(sessionId));
   },
   { immediate: true },
 );
@@ -90,7 +109,7 @@ watch(
     const contextChanged = used !== prevUsed || max !== prevMax || model !== prevModel;
     const settled = (prevRunning === true && !running) || (prevPhase === 'compacting' && phase !== 'compacting');
     if (contextChanged || settled) {
-      void store.refreshContext?.(props.sessionId);
+      void refreshContext(props.sessionId);
     }
   },
 );
@@ -99,18 +118,23 @@ watch(
 <template>
   <aside class="session-info" :class="`is-${mode}`" role="complementary" :aria-label="t('header.sessionInfo')">
     <div class="si-body">
-      <div v-if="showFolders" class="si-folders">
+      <div v-if="rows.length > 0" class="si-folders" :class="{ divided: foldersDivided }">
         <SessionInfoFolder
           v-for="row in rows"
           :key="row.path"
           :row="row"
           :show-primary-badge="rows.length > 1"
+          :worktree="worktree"
+          :label="row.primary ? projectName : null"
+          :refreshing="refreshing"
+          :refreshable="row.primary"
           @open-pr="(url) => emit('openPr', url)"
           @open-diff="(root) => emit('openDiff', root)"
+          @retry="refresh"
         />
       </div>
       <SessionInfoContext
-        v-if="sessionId && contextInspectorEnabled"
+        v-if="showContext"
         :state="contextState"
         :ctx-used="ctxUsed"
         :ctx-max="ctxMax"
@@ -120,9 +144,7 @@ watch(
       />
       <SessionInfoTabs
         :tabs="tabs"
-        :available="available"
         @activate="(id) => emit('activate', id)"
-        @open="(type) => emit('open', type)"
         @show-tabs="emit('showTabs')"
       />
     </div>
@@ -153,8 +175,9 @@ watch(
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-menu, var(--shadow-sm));
 }
+.session-info:hover :deep(.sif-refresh) { opacity: 1; }
 .si-folders { position: relative; min-height: 0; padding: var(--space-3) 0 var(--space-4); }
-.si-folders::after,
+.si-folders.divided::after,
 .session-info :deep(.si-context:has(+ .sit .sit-section))::after {
   content: "";
   position: absolute;

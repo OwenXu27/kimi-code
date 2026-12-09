@@ -28,7 +28,6 @@ afterEach(() => {
   closePastedTextDialog();
   app?.unmount();
   app = null;
-  vi.unstubAllGlobals();
   document.body.innerHTML = '';
 });
 
@@ -55,7 +54,7 @@ describe('PastedTextDialog', () => {
     const textarea = document.querySelector<HTMLTextAreaElement>('textarea.pasted-text-dialog__text');
     expect(textarea?.value).toBe('alpha\nbeta\ngamma');
     expect(textarea?.readOnly).toBe(true);
-    expect(document.body.textContent).toContain('3 lines · 16 characters');
+    expect(document.body.textContent).toContain('3 lines｜16 characters');
     const close = [...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Close');
     close!.click();
     await nextTick();
@@ -69,7 +68,7 @@ describe('PastedTextDialog', () => {
     expect(button('Save')).toBeUndefined();
     expect(edit('alpha beta').readOnly).toBe(false);
     await nextTick();
-    expect(document.body.textContent).toContain('1 line · 10 characters');
+    expect(document.body.textContent).toContain('1 line｜10 characters');
     button('Save')!.click();
     await nextTick();
     expect(save).toHaveBeenCalledWith('alpha beta');

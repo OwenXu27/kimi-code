@@ -143,7 +143,7 @@ const rows = computed(() => {
   font-variant-numeric: tabular-nums;
 }
 .ctx-usage-headline {
-  font-size: var(--text-base);
+  font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--color-text);
 }

@@ -1,5 +1,5 @@
 import { flushBrowserRecords } from '../browser/browser-data';
-import { app, nativeTheme } from 'electron';
+import { app, nativeTheme, powerMonitor } from 'electron';
 
 import { log, logStartup } from '../diagnostics/log';
 import { installAppDiagnostics } from '../diagnostics/collector';
@@ -8,7 +8,7 @@ import { markQuitStarted, startLaunchTracking } from './launch-state';
 import { installUncaughtErrorNotice } from './uncaught-error-notice';
 import { IPC } from '../ipc/ipc-channels';
 import { registerRendererProtocol } from './protocol';
-import { connect, rendererDistRoot, closeServerHandle, shutdownServerTelemetry } from '../server/connect';
+import { connect, rendererDistRoot, closeServerHandle, killServerChildProcessesSync, recoverServerHosts, shutdownServerTelemetry } from '../server/connect';
 import { prepareSessionContinue } from '../server/session-continue';
 import { screenLocale, type ScreenAction } from './screens';
 import { getColorScheme } from './ui-state';
@@ -35,6 +35,27 @@ import { confirmUpdateRestart, shouldBlockQuit } from './quit-confirm';
 import { applyPreventSleepOnLaunch, restorePreventSleepBeforeQuit } from '../system/prevent-lid-sleep';
 
 const TERMINAL_EXIT_WAIT_MS = 5_000;
+const SERVER_CLOSE_WAIT_MS = 5_000;
+
+async function closeServerBeforeQuit(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const closed = await Promise.race([
+    closeServerHandle().then(
+      () => true,
+      (error: unknown) => {
+        log.error('[kimi-desktop] shutdown step failed', error);
+        return true;
+      },
+    ),
+    new Promise<false>((resolve) => {
+      timer = setTimeout(() => resolve(false), SERVER_CLOSE_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+  if (closed) return;
+  log.warn(`[kimi-desktop] embedded server still closing after ${SERVER_CLOSE_WAIT_MS} ms; killing its child processes`);
+  killServerChildProcessesSync();
+}
 
 function forwardLaunchArgs(argv: readonly string[]): void {
   const launch = parseLaunchArgs(argv);
@@ -58,8 +79,19 @@ function openDeepLinkSession(sessionId: string): void {
   sendLaunchAction({ action: 'open-session', sessionId });
 }
 
+function openDeepLinkPrPreview(pr: number): void {
+  sendLaunchAction({ action: 'pr-preview', pr });
+}
+
 function routeDeepLink(url: string): void {
-  handleDeepLink(url, showMainWindow, notifyDeepLinkAuth, openDeepLinkWorkspace, openDeepLinkSession);
+  handleDeepLink(
+    url,
+    showMainWindow,
+    notifyDeepLinkAuth,
+    openDeepLinkWorkspace,
+    openDeepLinkSession,
+    openDeepLinkPrPreview,
+  );
 }
 
 function handleSecondInstanceArgv(argv: readonly string[]): void {
@@ -140,6 +172,7 @@ export function main(): void {
 
   let telemetryFlushArmed = true;
   let terminalExitWaitArmed = true;
+  let serverCloseWaitArmed = true;
   let quitConfirmState: 'idle' | 'checking' | 'confirmed' = 'idle';
   app.on('before-quit', (event) => {
     if (quitConfirmState !== 'confirmed' && !isQuitConfirmSkipped()) {
@@ -184,7 +217,10 @@ export function main(): void {
       destroyTray,
       unregisterGlobalShortcuts,
       restorePreventSleepBeforeQuit,
-      closeServerHandle,
+      () => {
+        powerMonitor.off('resume', recoverServerHosts);
+        powerMonitor.off('unlock-screen', recoverServerHosts);
+      },
     ]) {
       try {
         void Promise.resolve(cleanup()).catch((error: unknown) => {
@@ -195,6 +231,10 @@ export function main(): void {
       }
     }
     const pendingShutdown: Promise<unknown>[] = [];
+    if (serverCloseWaitArmed) {
+      serverCloseWaitArmed = false;
+      pendingShutdown.push(closeServerBeforeQuit());
+    }
     if (telemetryFlushArmed) {
       const flush = shutdownServerTelemetry();
       if (flush !== null) {
@@ -227,6 +267,8 @@ export function main(): void {
     logStartup('app-ready');
     nativeTheme.themeSource = getColorScheme();
     installAppDiagnostics();
+    powerMonitor.on('resume', recoverServerHosts);
+    powerMonitor.on('unlock-screen', recoverServerHosts);
     const launch = parseLaunchArgs(process.argv);
     trackDesktopEvent('app_launched', {
       launch_intent: launch.newChat || launch.workspace !== undefined ? 'jump_list' : 'normal',

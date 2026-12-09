@@ -32,7 +32,7 @@ describe('titleBarWindowOptions', () => {
     });
     expect(titleBarWindowOptions('darwin')).toMatchObject({
       titleBarStyle: 'hidden',
-      trafficLightPosition: { x: 16, y: 17 },
+      trafficLightPosition: { x: 19, y: 18 },
     });
   });
 

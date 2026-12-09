@@ -37,6 +37,5 @@ export default {
   sessionInfoNoChanges: 'No changes',
   sessionInfoLoading: 'Loading',
   sessionInfoOpenedTabs: 'Open tabs',
-  sessionInfoAvailableTabs: 'Available to open',
   sessionInfoMore: 'View more ({count})',
 };

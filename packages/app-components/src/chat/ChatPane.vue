@@ -7,7 +7,7 @@ import { composerSnapshotFromMetadata, rebindComposerSnapshotMedia } from '@moon
 import { computed, inject, nextTick, onMounted, onUnmounted, provide, reactive, ref, watch, watchSyncEffect, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { ChatTurn, ApprovalBlock, OpenMediaRequest, ToolMedia, QueuedPromptView, TurnAttachment, UIQuestion } from '@moonshot-ai/app-core/client/types';
-import type { AppSessionRatingResponse } from '@moonshot-ai/app-core/api';
+import type { AppSessionRatingResponse, AppSessionWorktree } from '@moonshot-ai/app-core/api';
 import { collectTurnImages, formatProviderErrorMessage, turnAttachmentToMedia } from '@moonshot-ai/app-core/client';
 import ToolCall from './ToolCall.vue';
 import { BrowserToolContextKey } from './tool-calls/browserToolContext';
@@ -18,6 +18,7 @@ import TranscriptList from './TranscriptList.vue';
 import { settledSteerTurnIdsFor, syncSettledSteerTurnIds } from './steerContinuationState';
 import { PinScrollKey, TranscriptScrollKey } from '@moonshot-ai/app-core/contracts';
 import ActivityRun from './ActivityRun.vue';
+import CreateProgressBlock from '../worktree/CreateProgressBlock.vue';
 import TurnFold from './TurnFold.vue';
 import RequestDebugRow from './RequestDebugRow.vue';
 import TurnFilesSummary from './TurnFilesSummary.vue';
@@ -40,12 +41,13 @@ import { openFileContextMenu } from './fileContextMenu';
 import { createChatFilePathResolver } from './turnFilePathIndex';
 import MediaRail from './MediaRail.vue';
 import WorkingIndicator from './WorkingIndicator.vue';
+import { retryDelayLabel, retryRawReason, retryTooltipText, type ChatTurnRetry } from './retryPresentation';
 import SelectionActionBubble from './SelectionActionBubble.vue';
 import TableSelectionContextMenu from './TableSelectionContextMenu.vue';
 import { Icon, IconButton, Spinner, Button, Tooltip } from '@moonshot-ai/app-ui';
 import { useActivityRunFolding, useConfirmDialog, useIsMobile, useTurnFolding } from '@moonshot-ai/app-client/composables';
 import { panelApiKey } from '@moonshot-ai/app-client/panel';
-import { copyTextToClipboard, formatMessageTime, formatTokens } from '@moonshot-ai/app-core/lib';
+import { copyTextToClipboard, formatMessageTime, formatTokens, sessionWorktreeHoldsPrompts } from '@moonshot-ai/app-core/lib';
 import { editRefillAttachments } from '@moonshot-ai/app-client/lib';
 import { SELECTION_QUOTE_ENABLED, isContextClick, selectionHitByPointer, selectionOwnedByRoot, selectionQuoteAnchor, type SelectionActionPayload, type SelectionQuoteAnchor } from '@moonshot-ai/app-client/lib';
 import { parseAttachmentLinks, serializeMention, stripAttachmentLinks } from '@moonshot-ai/app-composer/model';
@@ -114,6 +116,7 @@ const props = withDefaults(
     forkEnabled?: boolean;
     forkPending?: boolean;
     cwd?: string;
+    worktree?: AppSessionWorktree | null;
     turnFilesInteractive?: boolean;
     approvals?: { approvalId: string; block: ApprovalBlock; agentName?: string; toolCallId?: string }[];
     questions?: UIQuestion[];
@@ -136,11 +139,12 @@ const props = withDefaults(
     interruptedTurnId?: string | null;
     turnFailed?: boolean;
     turnError?: { code?: string; message?: string; statusCode?: number; requestId?: string; endReason?: string } | null;
-    turnRetry?: { nextAttempt: number; maxAttempts: number } | null;
+    turnRetry?: ChatTurnRetry | null;
   }>(),
   {
     approvals: () => [],
     questions: () => [],
+    worktree: null,
     turnFilesInteractive: true,
     turnActive: false,
     working: false,
@@ -163,6 +167,14 @@ const props = withDefaults(
     turnError: null,
     turnRetry: null,
   },
+);
+
+const worktreeAnchorTurnId = computed<string | null>(() => {
+  if (props.worktree === null || props.hasMoreMessages) return null;
+  return props.turns.find((turn) => turn.role === 'user')?.id ?? null;
+});
+const worktreeHoldsPrompts = computed(() =>
+  sessionWorktreeHoldsPrompts({ worktree: props.worktree ?? undefined }),
 );
 
 defineSlots<{
@@ -441,9 +453,67 @@ function steerReceiptTooltip(turn: ChatTurn): string {
   return t(phase === 'injected' ? 'conversation.steerInjectedTooltip' : 'conversation.steerWaitingTooltip');
 }
 
+const activeRetry = computed(() => (showWorking.value && !isCompacting.value ? (props.turnRetry ?? null) : null));
+const isRetrying = computed(() => activeRetry.value !== null);
+const retryNow = ref(0);
+let retryDeadline = 0;
+let retryCountdownTimer: ReturnType<typeof setInterval> | null = null;
+
+function clearRetryCountdown(): void {
+  if (retryCountdownTimer !== null) {
+    clearInterval(retryCountdownTimer);
+    retryCountdownTimer = null;
+  }
+}
+
+watch(
+  () => {
+    const retry = activeRetry.value;
+    if (!retry) return null;
+    return [
+      retry.nextAttempt,
+      retry.maxAttempts,
+      retry.delayMs ?? '',
+      retry.statusCode ?? '',
+      retry.errorName ?? '',
+      retry.errorMessage ?? '',
+    ].join(':');
+  },
+  (key) => {
+    clearRetryCountdown();
+    retryDeadline = 0;
+    const retry = activeRetry.value;
+    if (key === null || !retry || retry.delayMs === undefined || retry.delayMs <= 0) return;
+    const start = Date.now();
+    retryNow.value = start;
+    retryDeadline = start + retry.delayMs;
+    retryCountdownTimer = setInterval(() => {
+      retryNow.value = Date.now();
+      if (retryNow.value >= retryDeadline) clearRetryCountdown();
+    }, 1000);
+  },
+  { immediate: true },
+);
+onUnmounted(clearRetryCountdown);
+
+const displayRetry = computed<ChatTurnRetry | null>(() => {
+  const retry = activeRetry.value;
+  if (!retry || retry.delayMs === undefined || retry.delayMs <= 0 || retryDeadline === 0) return retry;
+  return { ...retry, delayMs: Math.max(0, retryDeadline - retryNow.value) };
+});
+const retryReason = computed(() => (displayRetry.value ? retryRawReason(displayRetry.value) : ''));
+const retryTooltip = computed(() => (displayRetry.value ? retryTooltipText(displayRetry.value, t) : ''));
+
+// The accessible status stays stable while the visual countdown ticks once per second,
+// so the `role="status"` live region does not re-announce every second.
+const workingLabelDetail = computed(() => {
+  const retry = displayRetry.value;
+  return retry === null ? null : retryDelayLabel(retry, t);
+});
+
 const workingLabel = computed(() => {
-  const retry = props.turnRetry;
-  if (retry !== null && retry !== undefined) {
+  const retry = activeRetry.value;
+  if (retry !== null) {
     return t('conversation.workingRetry', { n: retry.nextAttempt, max: retry.maxAttempts });
   }
   const steer = latestSteer.value;
@@ -503,7 +573,7 @@ const emit = defineEmits<{
   quoteAction: [payload: SelectionActionPayload];
 }>();
 
-const panelApi = inject(panelApiKey);
+const panelApi = inject(panelApiKey, undefined);
 
 const onOpenMedia = (payload: OpenMediaRequest) =>
   emit('openMedia', { ...payload, images: payload.images ?? collectTurnImages(props.turns) });
@@ -721,6 +791,10 @@ function queueMediaAttachments(item: QueuedPromptView): TurnAttachment[] {
 
 function queueFileAttachments(item: QueuedPromptView): TurnAttachment[] {
   return queueStripAttachments(item).filter((attachment) => attachment.kind === 'file');
+}
+
+function queueAttachmentCount(item: QueuedPromptView): number {
+  return queueMediaAttachments(item).length + queueFileAttachments(item).length;
 }
 
 function stripInlineAttachments(text: string, atts: TurnAttachment[]): TurnAttachment[] {
@@ -1518,6 +1592,11 @@ function streamingTailIndex(turn: ChatTurn): number | null {
             </div>
             <MessageTime v-if="turn.createdAt" :time="turn.createdAt" />
           </div>
+          <CreateProgressBlock
+            v-if="worktree && turn.id === worktreeAnchorTurnId"
+            :worktree="worktree"
+            :session-id="sessionId"
+          />
         </div>
       </template>
 
@@ -1721,14 +1800,23 @@ function streamingTailIndex(turn: ChatTurn): number | null {
     <!-- Pending approvals are rendered in the bottom dock (ConversationPane),
          alongside questions, so both blocking prompts share one position. -->
 
-    <div v-if="showMascot" :ref="transcriptAux('working')" class="sending-placeholder">
-      <WorkingIndicator
-        :label="isCompacting ? t('conversation.compacting') : showWorking ? workingLabel : ''"
-        :idle="!showWorking && !isCompacting"
-        :static-label="isCompacting"
-      >
-        <ActivityNotice v-if="isCompacting" />
-      </WorkingIndicator>
+    <div
+      v-if="showMascot"
+      :ref="transcriptAux('working')"
+      class="sending-placeholder"
+      :class="{ 'sending-placeholder--retry': showWorking && isRetrying }"
+    >
+      <Tooltip :text="retryTooltip" :max-lines="8">
+        <WorkingIndicator
+          :label="isCompacting ? t('conversation.compacting') : showWorking ? workingLabel : ''"
+          :label-detail="isCompacting || !showWorking ? null : workingLabelDetail"
+          :idle="!showWorking && !isCompacting"
+          :static-label="isCompacting"
+        >
+          <ActivityNotice v-if="isCompacting" />
+          <span v-else-if="showWorking && isRetrying" class="sending-retry-reason">{{ retryReason }}</span>
+        </WorkingIndicator>
+      </Tooltip>
     </div>
 
     <!-- Inline queue — pending user messages shown after the running turn.
@@ -1736,15 +1824,13 @@ function streamingTailIndex(turn: ChatTurn): number | null {
          remove, drag the grip to reorder. -->
     <div v-if="queued.length > 0" :ref="transcriptAux('queue')" class="q-stack">
       <div class="q-head">
-        <span class="q-title">
-          <Icon name="mail" size="sm" />
-          {{ t('composer.queueLabel') }} · <b>{{ t('composer.queuePending', { n: queued.length }) }}</b>
-        </span>
+        <span class="q-title">{{ t('composer.queueLabel') }}</span>
+        <span class="q-count">{{ t('composer.queuePending', { n: queued.length }) }}</span>
       </div>
       <div
         v-for="(item, qi) in queued"
         :key="item.id"
-        class="u-turn q-turn"
+        class="q-turn"
         :class="{
           'q-dragging': dragFrom === qi,
           'drop-before': dragOver?.index === qi && dragOver.position === 'before',
@@ -1753,95 +1839,74 @@ function streamingTailIndex(turn: ChatTurn): number | null {
         @dragover="onQueueDragOver(qi, $event)"
         @drop="onQueueDrop(qi, $event)"
       >
-        <Tooltip v-if="qi === 0 && item.kind !== 'compact'" :text="queueSteerLabel">
+        <span
+          class="q-grip"
+          :title="t('composer.queueDragTitle')"
+          draggable="true"
+          @dragstart="onQueueDragStart(qi, $event)"
+          @dragend="onQueueDragEnd"
+        >
+          <Icon name="grip" size="sm" />
+        </span>
+        <div class="q-clamp u-text-wrap" :class="{ 'is-clamped': isUserTextClamped(queueClampId(item)) }">
+          <Tooltip :text="t('composer.editQueued')">
+            <button
+              type="button"
+              class="q-body"
+              :ref="(el) => registerUserTextEl(queueClampId(item), el)"
+              @click="onQueueBodyTap(qi)"
+            >
+              <span v-if="item.text" class="u-text q-text"><ComposerText :text="item.text" :snapshot="queueSnapshot(item)" :interactive="false" :attachments="item.attachments" :media-labels="mediaLabels" :pasted-text-meta="pastedTextMeta" /></span>
+            </button>
+          </Tooltip>
           <button
+            v-if="clampableUserTurns.has(queueClampId(item))"
             type="button"
-            class="q-send"
-            :aria-label="queueSteerLabel"
+            class="u-text-toggle"
+            :aria-expanded="!isUserTextClamped(queueClampId(item))"
+            @click="toggleUserText(queueClampId(item), $event)"
+          >
+            <span>{{
+              isUserTextClamped(queueClampId(item))
+                ? t('conversation.userMessage.expand')
+                : t('conversation.userMessage.collapse')
+            }}</span>
+            <Icon class="u-text-toggle-car" name="chevron-down" size="sm" aria-hidden="true" />
+          </button>
+        </div>
+        <span v-if="queueAttachmentCount(item) > 0" class="q-meta">
+          {{ t('composer.queuedAttachments', { n: queueAttachmentCount(item) }) }}
+        </span>
+        <Tooltip v-if="qi === 0 && item.kind !== 'compact' && !worktreeHoldsPrompts" :text="queueSteerLabel">
+          <IconButton
+            class="q-act q-send"
+            size="xs"
+            :label="queueSteerLabel"
             @click.stop="emit('steerQueued', qi)"
           >
-            <Icon name="send" size="lg" />
-          </button>
+            <Icon name="arrow-up" size="sm" />
+          </IconButton>
         </Tooltip>
-        <div class="u-bub q-bub">
-          <span
-            class="q-grip"
-            :title="t('composer.queueDragTitle')"
-            draggable="true"
-            @dragstart="onQueueDragStart(qi, $event)"
-            @dragend="onQueueDragEnd"
-          >
-            <Icon name="grip" size="sm" />
-          </span>
-          <div class="q-content">
-            <MediaRail
-              v-if="queueMediaAttachments(item).length > 0"
-              class="q-media-rail"
-              :attachments="queueMediaAttachments(item)"
-              :label="t('composer.mediaAttachments')"
-              @activate="(att, img) => openRailMedia(att, img, queueClampId(item))"
-            />
-            <div class="q-clamp u-text-wrap" :class="{ 'is-clamped': isUserTextClamped(queueClampId(item)) }">
-              <Tooltip :text="t('composer.editQueued')">
-                <button
-                  type="button"
-                  class="q-body"
-                  :ref="(el) => registerUserTextEl(queueClampId(item), el)"
-                  @click="onQueueBodyTap(qi)"
-                >
-                  <span v-if="item.text" class="u-text q-text"><ComposerText :text="item.text" :snapshot="queueSnapshot(item)" :interactive="false" :attachments="item.attachments" :media-labels="mediaLabels" :pasted-text-meta="pastedTextMeta" /></span>
-                  <span v-else class="q-text q-text-placeholder">
-                    <Icon name="file" size="sm" />
-                    {{ t('composer.queuedAttachments', { n: item.attachments?.length ?? 0 }) }}
-                  </span>
-                </button>
-              </Tooltip>
-              <button
-                v-if="clampableUserTurns.has(queueClampId(item))"
-                type="button"
-                class="u-text-toggle"
-                :aria-expanded="!isUserTextClamped(queueClampId(item))"
-                @click="toggleUserText(queueClampId(item), $event)"
-              >
-                <span>{{
-                  isUserTextClamped(queueClampId(item))
-                    ? t('conversation.userMessage.expand')
-                    : t('conversation.userMessage.collapse')
-                }}</span>
-                <Icon class="u-text-toggle-car" name="chevron-down" size="sm" aria-hidden="true" />
-              </button>
-            </div>
-            <div v-if="queueFileAttachments(item).length > 0" class="q-imgs">
-              <template v-for="(att, ai) in queueFileAttachments(item)" :key="ai">
-                <span class="q-file">
-                  <Icon name="file" size="sm" />
-                  {{ att.name ?? att.fileId }}
-                </span>
-              </template>
-            </div>
-          </div>
-          <!-- Touch-only explicit edit: on hover devices the body itself is
-               tap-to-edit; on touch a stray tap must not dequeue the draft. -->
+        <Tooltip :text="t('composer.editQueued')">
           <IconButton
-            class="q-edit"
+            class="q-act q-edit"
             size="xs"
             :label="t('composer.editQueued')"
             @click.stop="onQueueEdit(qi)"
           >
             <Icon name="pencil" size="sm" />
           </IconButton>
-          <Tooltip :text="t('composer.remove')">
+        </Tooltip>
+        <Tooltip :text="t('composer.remove')">
           <IconButton
-            class="q-rm"
+            class="q-act q-rm"
             size="xs"
-            tone="danger"
             :label="t('composer.remove')"
             @click.stop="void client.unqueue(qi)"
           >
-            <Icon name="close" size="sm" />
+            <Icon name="trash" size="sm" />
           </IconButton>
-          </Tooltip>
-        </div>
+        </Tooltip>
       </div>
     </div>
   </div>
@@ -2529,6 +2594,39 @@ function streamingTailIndex(turn: ChatTurn): number | null {
   user-select: none;
 }
 
+.sending-placeholder--retry {
+  min-width: 0;
+  max-width: 100%;
+}
+.sending-placeholder--retry :deep(.working-indicator) {
+  flex-wrap: nowrap;
+  column-gap: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+.sending-placeholder--retry :deep(.wi-label) {
+  flex-shrink: 0;
+  margin-left: var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+.sending-retry-reason {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  animation: ui-breathe 1.6s var(--ease-in-out) infinite;
+}
+.sending-retry-reason::before {
+  content: '·';
+  margin: 0 4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sending-retry-reason {
+    animation: none;
+  }
+}
+
 .skill-act {
   display: flex;
   flex-direction: column;
@@ -2651,104 +2749,58 @@ function streamingTailIndex(turn: ChatTurn): number | null {
   margin-top: 0;
 }
 .q-stack {
-  align-self: flex-end;
+  box-sizing: border-box;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-05);
+  padding: var(--space-1-5);
+  border: var(--p-hairline) solid var(--color-composer-line);
+  border-radius: var(--radius-lg);
+  background: var(--color-composer-bg);
+  font-family: var(--font-ui);
 }
 .q-head {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 0 6px;
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
+  gap: var(--space-1-5);
+  padding: var(--space-1) var(--space-2);
+  white-space: nowrap;
   user-select: none;
 }
 .q-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.q-title b {
-  color: var(--color-accent-hover);
+  color: var(--color-text);
+  font-size: var(--text-base);
   font-weight: var(--weight-medium);
+  line-height: var(--lh-b2);
+}
+.q-count {
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--lh-c1);
 }
 .q-turn {
   position: relative;
-  flex-direction: row;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-.q-send {
-  flex: none;
-  width: var(--space-6);
-  height: var(--space-6);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-full);
-  background: var(--color-accent);
-  color: var(--color-text-on-accent);
-  box-shadow: var(--shadow-xs);
-  cursor: pointer;
-  user-select: none;
-  transition: background var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out);
-}
-.q-send:hover {
-  background: var(--color-accent-hover);
-}
-.q-send:active {
-  transform: scale(0.92);
-}
-.q-send:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
-}
-.q-send svg {
-  display: block;
-  flex: none;
-}
-.q-bub {
   display: flex;
   align-items: center;
-  gap: 8px;
-  width: fit-content;
-  background: var(--color-user-bubble-bg);
-  padding: 8px 8px 8px 6px;
+  gap: var(--space-2);
+  min-height: var(--space-8);
+  box-sizing: border-box;
+  padding: calc(var(--space-1) + 1px) var(--space-1-5);
+  border-radius: var(--radius-sm);
   transition: background var(--duration-fast) var(--ease-out);
 }
-.q-bub:hover {
-  background: var(--color-hover);
-}
-.q-content {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-.q-media-rail {
-  width: min(100%, 320px);
+.q-turn:hover,
+.q-turn:focus-within {
+  background: var(--color-fill-1);
 }
 .q-grip {
   flex: none;
   display: inline-flex;
   align-items: center;
-  padding: 2px;
   color: var(--color-text-faint);
   cursor: grab;
-  opacity: 0.7;
   user-select: none;
-}
-.q-grip:hover {
-  opacity: 1;
 }
 .q-grip:active {
   cursor: grabbing;
@@ -2758,20 +2810,19 @@ function streamingTailIndex(turn: ChatTurn): number | null {
   min-width: 0;
 }
 .q-body {
-  flex: 1;
+  display: block;
+  width: 100%;
   min-width: 0;
   background: none;
   border: none;
   padding: 0;
   margin: 0;
   font: inherit;
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
   color: var(--color-text);
   text-align: left;
   cursor: pointer;
-  opacity: 0.82;
-}
-.q-bub:hover .q-body {
-  opacity: 1;
 }
 .q-body:disabled {
   cursor: default;
@@ -2783,67 +2834,36 @@ function streamingTailIndex(turn: ChatTurn): number | null {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.q-text-placeholder {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--color-text-muted);
-}
-.q-imgs {
-  display: flex;
-  gap: 4px;
+.q-meta {
   flex: none;
-}
-.q-file {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: var(--radius-sm);
-  border: var(--p-hairline) solid var(--color-line);
-  color: var(--color-text-muted);
-  font-size: calc(var(--text-base) - 3px);
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--lh-c1);
   white-space: nowrap;
 }
-.q-bub .q-rm,
-.q-bub .q-edit {
-  width: 22px;
-  height: 22px;
-  color: var(--color-text-faint);
+.q-act {
+  flex: none;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
 }
-.q-bub .q-rm {
-  opacity: 0;
-  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
-}
-.q-bub:hover .q-rm,
-.q-bub:focus-within .q-rm,
-.q-bub .q-rm:focus-visible {
-  opacity: 1;
-}
-.q-bub .q-edit {
-  display: none;
+.q-send {
+  user-select: none;
 }
 
 @media (hover: none) {
   .q-grip { display: none; }
-  .q-bub .q-edit { display: inline-flex; }
-  .q-bub .q-rm,
-  .q-bub .q-edit {
-    opacity: 1;
+  .q-act {
     position: relative;
   }
-  .q-rm::before,
-  .q-edit::before {
+  .q-act::before {
     content: "";
     position: absolute;
     inset: -11px;
   }
 }
-.q-turn.q-dragging .q-bub {
+.q-turn.q-dragging {
   opacity: 0.45;
 }
 .q-turn.drop-before::before,
@@ -2858,10 +2878,10 @@ function streamingTailIndex(turn: ChatTurn): number | null {
   z-index: 1;
 }
 .q-turn.drop-before::before {
-  top: -5px;
+  top: -2px;
 }
 .q-turn.drop-after::after {
-  bottom: -5px;
+  bottom: -2px;
 }
 
 </style>

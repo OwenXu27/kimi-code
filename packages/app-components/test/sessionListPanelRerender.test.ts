@@ -168,24 +168,30 @@ describe('SessionListPanel re-render scope', () => {
     expect(rowOf('s-0-0')?.classList.contains('on')).toBe(true);
   });
 
-  it('keeps the workspace root tooltip when hover cards are disabled', async () => {
-    fakes.views.workspaceGroups = [group(0)];
-    fakes.views.unpinnedWorkspaceGroups = fakes.views.workspaceGroups;
-    await nextTick();
-    const name = headerOf('ws-0').querySelector('.gh-name');
-    expect(name?.parentElement?.classList.contains('ui-tip')).toBe(true);
-  });
+  it('shows a truncation tooltip instead of the root path or hover card on project rows', async () => {
+    vi.useFakeTimers();
+    try {
+      fakes.views.workspaceGroups = [group(0)];
+      fakes.views.unpinnedWorkspaceGroups = fakes.views.workspaceGroups;
+      await nextTick();
+      const header = headerOf('ws-0') as HTMLElement;
+      const name = header.querySelector<HTMLElement>('.gh-name')!;
+      expect(name.parentElement?.classList.contains('ui-tip')).toBe(false);
+      Object.defineProperty(name, 'clientWidth', { value: 100, configurable: true });
+      Object.defineProperty(name, 'scrollWidth', { value: 240, configurable: true });
 
-  it('uses the workspace hover card without the legacy tooltip when enabled', async () => {
-    app?.unmount();
-    fakes.views.workspaceGroups = [group(0)];
-    fakes.views.unpinnedWorkspaceGroups = fakes.views.workspaceGroups;
-    app = createApp(SessionListPanel, { statusTab: 'open', canEditWorkspace: true, workspaceHoverEnabled: true });
-    app.use(createKimiI18n({ locale: 'en' }));
-    app.mount(host);
-    await nextTick();
-    const name = headerOf('ws-0').querySelector('.gh-name');
-    expect(name?.parentElement?.classList.contains('ui-tip')).toBe(false);
+      header.dispatchEvent(new MouseEvent('mouseenter'));
+      vi.advanceTimersByTime(500);
+      await nextTick();
+
+      expect(document.body.querySelector('.sb-trunc-tip')?.textContent).toBe(name.textContent);
+      expect(document.body.querySelector('[data-workspace-hover-card]')).toBeNull();
+      header.dispatchEvent(new MouseEvent('mouseleave'));
+      await nextTick();
+      expect(document.body.querySelector('.sb-trunc-tip')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it.each([
@@ -294,7 +300,6 @@ describe('SessionListPanel re-render scope', () => {
     Element.prototype.scrollIntoView = scroll;
     onTestFinished(() => {
       Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
-      vi.unstubAllGlobals();
     });
     app = installTestPlugins(createApp(SessionListPanel, { statusTab: 'open' }));
     const panel = app.mount(host) as InstanceType<typeof SessionListPanel>;
@@ -395,7 +400,7 @@ describe('SessionListPanel re-render scope', () => {
     fakes.views.pendingBySession = { 's-5-0': { approvals: 1, questions: 0 } };
     await nextTick();
     expect(renders.count() - before).toBe(1);
-    expect(rowOf('s-5-0')?.classList.contains('has-badge')).toBe(true);
+    expect(rowOf('s-5-0')?.querySelector('.st')?.getAttribute('data-status')).toBe('awaiting-approval');
 
     const settled = renders.count();
     fakes.views.pendingBySession = { 's-5-0': { approvals: 1, questions: 0 } };
@@ -405,7 +410,7 @@ describe('SessionListPanel re-render scope', () => {
     fakes.views.pendingBySession = {};
     await nextTick();
     expect(renders.count() - settled).toBe(1);
-    expect(rowOf('s-5-0')?.classList.contains('has-badge')).toBe(false);
+    expect(rowOf('s-5-0')?.querySelector('.st')).toBeNull();
   });
 
   it('re-renders only the group whose unread state changes', async () => {

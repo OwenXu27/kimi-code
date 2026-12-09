@@ -227,8 +227,8 @@ function onPick(device: RcDevice): void {
 .rc-dev {
   --sb-inset: var(--space-2);
   --sb-pad-x: var(--space-4);
-  --sb-gap: var(--space-2);
-  --sb-hover: var(--color-hover);
+  --sb-gap: var(--space-1-5);
+  --sb-hover: var(--color-fill-1);
   position: relative;
   padding: 0 var(--sb-inset) var(--space-1);
 }
@@ -298,7 +298,7 @@ function onPick(device: RcDevice): void {
   color: var(--color-text-faint);
   font-size: var(--text-xs);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-c1);
 }
 
 .rc-dev-item-name {

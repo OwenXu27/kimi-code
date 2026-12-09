@@ -287,7 +287,7 @@ onUnmounted(() => {
         <img v-if="selectedOption?.icon" class="ui-select__icon" :src="selectedOption.icon" alt="" />
         <span class="ui-select__value-text">{{ displayLabel }}</span>
       </span>
-      <Icon class="ui-select__chevron" name="chevron-down" size="sm" />
+      <Icon class="ui-select__chevron" name="chevron-down" size="md" />
     </button>
 
     <Teleport to="body">
@@ -346,10 +346,10 @@ onUnmounted(() => {
   gap: var(--space-2);
   width: 100%;
   height: 100%;
-  padding: 0 var(--space-3);
-  border: var(--p-hairline) solid var(--color-line-strong);
+  padding: 0 10px;
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: transparent;
+  background: var(--color-fill-1);
   box-shadow: none;
   color: var(--color-text);
   font: inherit;
@@ -361,18 +361,15 @@ onUnmounted(() => {
     box-shadow var(--duration-base) var(--ease-out),
     background var(--duration-base) var(--ease-out);
 }
-.ui-select--md { height: 38px; }
+.ui-select--md,
 .ui-select--sm { height: 32px; }
-.ui-select--sm .ui-select__trigger { font-size: var(--text-sm); }
-.ui-select__trigger:hover:not(:disabled) { border-color: var(--color-line-strong); }
+.ui-select__trigger:hover:not(:disabled) { background: var(--color-fill-2); }
 .ui-select__trigger:focus-visible,
 .ui-select.is-open .ui-select__trigger {
   outline: none;
   border-color: var(--color-accent);
-  box-shadow: var(--p-focus-ring);
 }
 .ui-select.has-error .ui-select__trigger { border-color: var(--color-danger); }
-.ui-select.has-error .ui-select__trigger:focus-visible { box-shadow: 0 0 0 3px var(--color-danger-soft); }
 .ui-select__value {
   min-width: 0;
   flex: 1;
@@ -387,12 +384,13 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ui-select__value.is-placeholder { color: var(--color-text-faint); }
+.ui-select__value.is-placeholder,
+.ui-select__value.is-placeholder + .ui-select__chevron { color: var(--color-text-faint); }
 .ui-select__icon { flex: none; width: 14px; height: 14px; border-radius: 3px; }
 .ui-select__icon--option { width: 16px; height: 16px; border-radius: 4px; }
 .ui-select__chevron {
   flex: none;
-  color: var(--color-text-muted);
+  color: currentColor;
   transition: transform var(--duration-base) var(--ease-out);
 }
 .ui-select.is-open .ui-select__chevron { transform: rotate(180deg); }

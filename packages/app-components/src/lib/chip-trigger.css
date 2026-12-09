@@ -1,0 +1,35 @@
+.chip-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  box-sizing: border-box;
+  max-width: 100%;
+  height: calc(var(--lh-b2) + var(--space-2));
+  padding: var(--space-1) var(--space-2);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
+  cursor: pointer;
+  transition: background var(--duration-base) var(--ease-out);
+}
+.chip-trigger:hover {
+  background: var(--color-fill-1);
+}
+.chip-trigger.open {
+  background: var(--color-fill-2);
+}
+.chip-trigger:focus-visible {
+  outline: none;
+  box-shadow: var(--p-focus-ring);
+}
+.chip-trigger-chev {
+  flex: none;
+  transition: transform var(--duration-base) var(--ease-out);
+}
+.chip-trigger.open .chip-trigger-chev {
+  transform: rotate(180deg);
+}

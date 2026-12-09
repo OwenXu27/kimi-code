@@ -5,6 +5,7 @@ import '../lib/anchored-menu.css';
 import type { PinnedEntry, WorkspaceView } from '@moonshot-ai/app-core/client/types';
 import {
   copyTextToClipboard,
+  followUiPreferences,
   loadCollapsedWorkspaces,
   loadSessionsSectionCollapsed,
   loadSidebarViewMode,
@@ -15,6 +16,7 @@ import {
   saveSessionsSectionCollapsed,
   saveSidebarViewMode,
   nativePath,
+  UI_PREFERENCE_KEYS,
   visibleOpenGroups,
   type DropPosition,
   type PinnedInsertTarget,
@@ -32,9 +34,9 @@ import SessionRow from '../SessionRow.vue';
 import WorkspaceGroup from '../WorkspaceGroup.vue';
 import WorkspaceMenu from './WorkspaceMenu.vue';
 import WorkspaceDirectory from './WorkspaceDirectory.vue';
-import WorkspaceHoverCard from './WorkspaceHoverCard.vue';
+import TruncationTip from './TruncationTip.vue';
 import SidebarSectionHeader from './SidebarSectionHeader.vue';
-import { useWorkspaceHoverCard } from './useWorkspaceHoverCard';
+import { isTextTruncated, useTruncationTip } from './useTruncationTip';
 import { useWorkspaceRename } from './useWorkspaceRename';
 import {
   EMPTY_GROUP_RECORD,
@@ -51,10 +53,8 @@ const props = withDefaults(
   defineProps<{
     statusTab: 'open' | 'done' | 'workspaces';
     canEditWorkspace?: boolean;
-    workspaceHoverEnabled?: boolean;
-    canOpenWorkspaceDirectory?: boolean;
   }>(),
-  { canEditWorkspace: false, workspaceHoverEnabled: false, canOpenWorkspaceDirectory: false },
+  { canEditWorkspace: false },
 );
 
 const emit = defineEmits<{
@@ -64,7 +64,6 @@ const emit = defineEmits<{
   editWorkspace: [workspace: WorkspaceView];
   generateTitle: [id: string, done: (title: string | null) => void];
   deleteWorkspace: [id: string];
-  openWorkspaceDirectory: [path: string];
   'update:statusTab': [tab: 'open' | 'done' | 'workspaces'];
 }>();
 
@@ -119,28 +118,16 @@ const doneHasMore = client.doneSessionsHasMore;
 const doneLoadingMore = client.doneSessionsLoadingMore;
 const initialized = client.initialized;
 
-const {
-  workspace: hoverWorkspace,
-  cardStyle: hoverCardStyle,
-  scheduleOpen: scheduleWorkspaceHoverOpen,
-  cancelClose: cancelWorkspaceHoverClose,
-  scheduleClose: scheduleWorkspaceHoverClose,
-  close: closeWorkspaceHover,
-} = useWorkspaceHoverCard();
+const { tip: nameTip, schedule: scheduleNameTip, hide: closeNameTip } = useTruncationTip();
 
-function onWorkspaceHoverStart(workspace: WorkspaceView, anchor: { right: number; top: number }): void {
-  if (props.workspaceHoverEnabled) scheduleWorkspaceHoverOpen(workspace, anchor);
+function onDoneGroupMouseEnter(workspace: WorkspaceView, event: MouseEvent): void {
+  if (renamingId.value === workspace.id) return;
+  const row = event.currentTarget as HTMLElement;
+  scheduleNameTip(row, workspace.name, () => {
+    const name = row.querySelector<HTMLElement>('.done-gh-name');
+    return name !== null && isTextTruncated(name);
+  });
 }
-
-function onWorkspaceHoverMouseEnter(workspace: WorkspaceView, event: MouseEvent): void {
-  if (!props.workspaceHoverEnabled || wsMenuOpenId.value !== null || renamingId.value === workspace.id) return;
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  onWorkspaceHoverStart(workspace, { right: rect.right, top: rect.top });
-}
-
-watch(() => props.workspaceHoverEnabled, (enabled) => {
-  if (!enabled) closeWorkspaceHover();
-});
 
 const { sidebarTabs } = useSidebarTabs();
 
@@ -178,7 +165,7 @@ function updateSessionsScrollState(el = sessionsEl.value): void {
 function onSessionsScroll(e: Event): void {
   updateSessionsScrollState(e.target as HTMLElement);
   markSessionsScrolling();
-  closeWorkspaceHover();
+  closeNameTip();
 }
 
 let sessionsResizeObserver: ResizeObserver | null = null;
@@ -214,7 +201,7 @@ function setSessionsCollapsed(next: boolean): void {
   sessionsCollapsed.value = next;
   saveSessionsSectionCollapsed(next);
   if (next) {
-    closeWorkspaceHover();
+    closeNameTip();
     cancelRenameWorkspace();
   }
   updateSessionsScrollState();
@@ -305,6 +292,20 @@ function onDropPinnedSession(id: string): void {
 }
 
 const listMode = ref<SidebarViewMode>(loadSidebarViewMode());
+onBeforeUnmount(
+  followUiPreferences(
+    [
+      UI_PREFERENCE_KEYS.sidebarSessionsSectionCollapsed,
+      UI_PREFERENCE_KEYS.sidebarCollapsedWorkspaces,
+      UI_PREFERENCE_KEYS.sidebarViewMode,
+    ],
+    () => {
+      sessionsCollapsed.value = loadSessionsSectionCollapsed();
+      collapsedIds.value = new Set(loadCollapsedWorkspaces());
+      listMode.value = loadSidebarViewMode();
+    },
+  ),
+);
 
 const sectionHeaderTitle = computed(() =>
   props.statusTab === 'workspaces'
@@ -512,7 +513,7 @@ const {
 });
 
 function handleGhClick(wsId: string, e: MouseEvent): void {
-  closeWorkspaceHover();
+  closeNameTip();
   if ((e.target as Element).closest('.gh-more, .gh-add')) return;
   toggleCollapse(wsId);
 }
@@ -661,12 +662,12 @@ const workspaceMenuRef = ref<InstanceType<typeof WorkspaceMenu> | null>(null);
 function openGhMenu(ws: WorkspaceView, e: MouseEvent): void {
   e.preventDefault();
   e.stopPropagation();
-  closeWorkspaceHover();
+  closeNameTip();
   void workspaceMenuRef.value?.openContext(e, ws);
 }
 
 function toggleWsMenu(ws: WorkspaceView, e: MouseEvent): void {
-  closeWorkspaceHover();
+  closeNameTip();
   void workspaceMenuRef.value?.toggle(e, ws);
 }
 
@@ -684,8 +685,6 @@ function deleteWs(ws: WorkspaceView): void {
 
 const openGroupListeners = {
   onGroupClick: handleGhClick,
-  onWorkspaceHoverStart,
-  onWorkspaceHoverEnd: scheduleWorkspaceHoverClose,
   onGroupContextmenu: openGhMenu,
   onToggleWsMenu: toggleWsMenu,
   onCreateInWorkspace: (id: string) => emit('createInWorkspace', id),
@@ -765,7 +764,6 @@ defineExpose({
             :is-collapsed="isCollapsed"
             :visible-limit="visibleLimit"
             :flash-session-id="flashSessionId"
-            :workspace-hover-enabled="workspaceHoverEnabled"
             state-tag="open"
             v-bind="openGroupListeners"
           />
@@ -818,8 +816,11 @@ defineExpose({
           <Tooltip v-if="statusTab !== 'workspaces'" :text="t('sidebar.viewSwitcher')">
             <IconButton
               class="side-section-toggle side-section-view"
+              :class="{ open: viewMenuOpen }"
               size="sm"
               :label="t('sidebar.viewSwitcher')"
+              aria-haspopup="menu"
+              :aria-expanded="viewMenuOpen"
               @click.stop="toggleViewMenu"
             >
               <Icon name="view-switch" />
@@ -884,10 +885,10 @@ defineExpose({
               :disabled="flatLoadingMore"
               @click.stop="loadMoreSidebarFlat()"
             >
+              <Icon name="chevron-down" size="sm" />
               <span class="show-more-label">{{
                 flatLoadingMore ? t('sidebar.loadingMore') : t('sidebar.loadMore')
               }}</span>
-              <Icon name="chevron-down" size="sm" />
             </button>
           </div>
         </template>
@@ -926,8 +927,7 @@ defineExpose({
                 :is-collapsed="isCollapsed"
                 :visible-limit="visibleLimit"
                 :flash-session-id="flashSessionId"
-                :workspace-hover-enabled="workspaceHoverEnabled"
-                state-tag="open"
+                    state-tag="open"
                 v-bind="openGroupListeners"
               />
             </div>
@@ -960,9 +960,9 @@ defineExpose({
             <div
               class="done-gh"
               :class="{ 'host-unavailable': hostsStore().unavailable(g.workspace.hostId) }"
-              @click="toggleCollapse(g.workspace.id)"
-              @mouseenter="onWorkspaceHoverMouseEnter(g.workspace, $event)"
-              @mouseleave="scheduleWorkspaceHoverClose"
+              @click="closeNameTip(); toggleCollapse(g.workspace.id)"
+              @mouseenter="onDoneGroupMouseEnter(g.workspace, $event)"
+              @mouseleave="closeNameTip"
               @contextmenu="openGhMenu(g.workspace, $event)"
             >
               <WorkspaceIcon v-if="g.workspace.hostId !== undefined" class="done-gh-folder" :host-id="g.workspace.hostId" status="all" />
@@ -1015,10 +1015,10 @@ defineExpose({
             :disabled="doneLoadingMore"
             @click.stop="void client.loadMoreDoneSessions()"
           >
+            <Icon name="chevron-down" size="sm" />
             <span class="show-more-label">{{
               doneLoadingMore ? t('sidebar.loadingMore') : t('sidebar.loadMore')
             }}</span>
-            <Icon name="chevron-down" size="sm" />
           </button>
         </div>
       </template>
@@ -1026,12 +1026,9 @@ defineExpose({
       <template v-else>
         <WorkspaceDirectory
           :ws-menu-open-id="wsMenuOpenId"
-          :workspace-hover-enabled="workspaceHoverEnabled"
           @create-in-workspace="(id) => emit('createInWorkspace', id)"
           @open-menu="openGhMenu"
           @toggle-menu="toggleWsMenu"
-          @workspace-hover-start="onWorkspaceHoverStart"
-          @workspace-hover-end="scheduleWorkspaceHoverClose"
         />
       </template>
     </div>
@@ -1058,15 +1055,7 @@ defineExpose({
       @edit="(ws) => emit('editWorkspace', ws)"
       @remove="deleteWs"
     />
-    <WorkspaceHoverCard
-      v-if="hoverWorkspace"
-      :workspace="hoverWorkspace"
-      :style="hoverCardStyle"
-      :can-open="props.canOpenWorkspaceDirectory"
-      @open-directory="(path) => emit('openWorkspaceDirectory', path)"
-      @mouseenter="cancelWorkspaceHoverClose"
-      @mouseleave="scheduleWorkspaceHoverClose"
-    />
+    <TruncationTip :tip="nameTip" />
     <Transition name="ui-menu-pop">
       <Menu
         v-if="viewMenuOpen"
@@ -1127,7 +1116,7 @@ defineExpose({
 .sessions-head {
   position: relative;
   z-index: 1;
-  padding: var(--space-3) var(--sb-inset) 0;
+  padding: var(--space-5) var(--sb-inset) 0;
   border-bottom: var(--p-hairline) solid transparent;
   transition: border-color var(--duration-base) var(--ease-out),
     box-shadow var(--duration-base) var(--ease-out);
@@ -1154,17 +1143,7 @@ defineExpose({
 .sessions-head--scrolled::after { opacity: 1; }
 
 .sessions-head .pinned + .side-section-label {
-  margin-top: var(--space-1);
-}
-.side-section-toggle {
-  color: var(--color-text-quaternary);
-}
-.side-section-toggle:hover {
-  color: var(--color-text-muted);
-}
-.side-section-toggle svg {
-  width: 13px;
-  height: 13px;
+  margin-top: var(--space-5);
 }
 
 .sessions {
@@ -1232,6 +1211,9 @@ defineExpose({
   right: 0;
 }
 
+.ws-drop-target + .ws-drop-target {
+  margin-top: var(--space-05);
+}
 .ws-drop-target.drop-before { box-shadow: inset 0 2px 0 var(--color-accent); }
 .ws-drop-target.drop-after { box-shadow: inset 0 -2px 0 var(--color-accent); }
 
@@ -1239,8 +1221,8 @@ defineExpose({
   display: flex;
   align-items: center;
   gap: var(--sb-gap);
-  padding: 8px calc(var(--sb-pad-x) - var(--sb-inset));
-  border-radius: var(--radius-sm);
+  padding: var(--sb-row-pad-y, var(--space-1-5)) calc(var(--sb-pad-x) - var(--sb-inset));
+  border-radius: var(--radius-md);
   font-family: var(--font-ui);
   color: var(--color-text);
   user-select: none;
@@ -1248,20 +1230,22 @@ defineExpose({
   cursor: pointer;
 }
 .done-gh:hover {
-  background: var(--sb-hover, var(--color-hover));
+  background: var(--sb-hover, var(--color-fill-1));
 }
 .done-gh-folder {
   flex: none;
-  color: var(--color-text-muted);
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
+  color: var(--color-text);
 }
 .done-gh.host-unavailable .done-gh-name { color: var(--color-text-faint); }
 .done-gh-name {
   flex: 1;
   min-width: 0;
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  color: var(--color-text-muted);
+  line-height: var(--lh-b2);
+  color: var(--color-text);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: clip;
@@ -1305,15 +1289,15 @@ defineExpose({
 .show-more-row {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
 }
 .show-more {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
+  justify-content: flex-start;
+  gap: var(--sb-gap);
   margin: 0;
-  padding: 6px var(--space-3);
+  padding: var(--sb-row-pad-y, var(--space-1-5)) calc(var(--sb-pad-x) - var(--sb-inset));
   min-width: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -1321,10 +1305,10 @@ defineExpose({
   color: var(--color-text-muted);
   font-family: var(--font-ui);
   font-size: var(--text-xs);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-c1);
   cursor: pointer;
 }
-.show-more:hover { background: var(--sb-hover, var(--color-hover)); }
+.show-more:hover { background: var(--sb-hover, var(--color-fill-1)); }
 .show-more:focus-visible { outline: none; box-shadow: var(--p-focus-ring); }
 .show-more-label {
   flex: none;
