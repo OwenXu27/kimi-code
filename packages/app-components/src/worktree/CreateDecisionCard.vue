@@ -110,11 +110,23 @@ onUnmounted(() => document.removeEventListener('keydown', handleKeydown, true));
 .wcc-spin::before {
   content: none;
 }
+.wcc[data-worktree-invalid='missing'] .adot::before,
+.wcc[data-worktree-invalid='branchGone'] .adot::before,
+.wcc[data-worktree-invalid='stopped'] .adot::before {
+  background: var(--color-warning);
+}
+.wcc[data-worktree-invalid='failed'] .adot::before {
+  background: var(--color-danger);
+}
 .wcc-text {
   margin: 0;
   color: var(--color-text);
-  font: var(--text-base) / var(--leading-normal) var(--font-ui);
+  font: var(--text-base) / var(--lh-b2) var(--font-ui);
   overflow-wrap: anywhere;
+}
+.ab .wcc-command {
+  font-size: var(--ui-c1);
+  line-height: var(--lh-c1);
 }
 .ab .wcc-command,
 .ab .wcc-output {

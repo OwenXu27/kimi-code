@@ -28,7 +28,6 @@ import type { WorkspaceView } from '../types';
 import { useVibrancy } from '../composables/useVibrancy';
 import { useSessionMentions, useSidebarTabs } from '@moonshot-ai/app-core/composables';
 import { resolvedBindingKeys, shortcutTooltip } from '../composables/useShortcuts';
-import { canOpenDirectoryInNative, openDirectoryInNative } from '../lib/nativeOpenIn';
 import { useKimiWebClient } from '@moonshot-ai/app-client/client';
 import { sessionViewsStore, sessionsStore, workspacesStore } from '@moonshot-ai/app-client/stores';
 import { track } from '@moonshot-ai/app-client/contracts';
@@ -223,13 +222,6 @@ function selectSibling(delta: 1 | -1): void {
 
 function onSelectSession(sessionId: string): void {
   emit('select', { sessionId, source: 'sidebar' });
-}
-
-const canOpenWorkspaceDirectory = computed(() => canOpenDirectoryInNative());
-
-async function onOpenWorkspaceDirectory(path: string): Promise<void> {
-  const opened = await openDirectoryInNative(path);
-  if (!opened) client.notify({ severity: 'warning', title: t('sidebar.openDirectoryFailed') });
 }
 
 function revealPinnedSection(): void {
@@ -439,9 +431,6 @@ function onLogoClick(): void {
         ref="panelRef"
         :status-tab="statusTab"
         :can-edit-workspace="true"
-        :workspace-hover-enabled="desktopBridge"
-        :can-open-workspace-directory="canOpenWorkspaceDirectory"
-        @open-workspace-directory="onOpenWorkspaceDirectory"
         @update:status-tab="setStatusTab"
         @select="onSelectSession"
         @create-in-workspace="(id) => emit('createInWorkspace', id)"
@@ -531,11 +520,12 @@ function onLogoClick(): void {
     visibility 0.28s;
   --sb-inset: var(--space-2);
   --sb-pad-x: var(--space-4);
-  --sb-gutter: 16px;
-  --sb-gap: var(--space-2);
-  --sb-action-inset: calc((max(var(--text-sm) * var(--leading-tight), var(--p-ic-md)) + 2 * var(--space-2) - var(--icon-button-sm)) / 2);
-  --sb-hover: var(--color-hover);
-  --sb-selected: color-mix(in srgb, var(--color-selected) 75%, transparent);
+  --sb-gutter: var(--p-ic-lead);
+  --sb-gap: var(--space-1-5);
+  --sb-row-pad-y: var(--space-1-5);
+  --sb-action-inset: calc((var(--lh-b2) + 2 * var(--sb-row-pad-y) - var(--icon-button-sm)) / 2);
+  --sb-hover: var(--color-fill-1);
+  --sb-selected: var(--color-fill-2);
   user-select: none;
 }
 .side :deep(:is(input, textarea, [contenteditable='true'])) {
@@ -574,9 +564,9 @@ function onLogoClick(): void {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: var(--space-3);
-  min-height: calc(26px + 2 * var(--space-3));
+  gap: var(--space-2);
+  padding: 0 calc((var(--space-12) - var(--icon-button-sm)) / 2) 0 var(--space-3);
+  min-height: var(--space-12);
   width: 100%;
   box-sizing: border-box;
   container-type: inline-size;
@@ -666,8 +656,8 @@ function onLogoClick(): void {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0 var(--space-2);
-  padding: 0 var(--sb-inset) var(--space-1);
+  gap: var(--space-05) var(--space-2);
+  padding: 0 var(--sb-inset);
   position: relative;
   z-index: 1;
   background: var(--color-sidebar-bg);
@@ -678,12 +668,16 @@ function onLogoClick(): void {
 
 .btn-new-chat {
   grid-column: 1 / -1;
-  padding: 8px calc(var(--sb-pad-x) - var(--sb-inset));
+  padding: var(--sb-row-pad-y) calc(var(--sb-pad-x) - var(--sb-inset));
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
 }
 .btn-new-chat:hover { background: var(--sb-hover); }
-.btn-new-chat svg { flex: none; }
+.btn-new-chat > svg {
+  flex: none;
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
+}
 .btn-new-chat span {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -710,9 +704,9 @@ function onLogoClick(): void {
   gap: var(--sb-gap);
   width: 100%;
   margin: 0;
-  padding: 8px calc(var(--sb-pad-x) - var(--sb-inset));
+  padding: var(--sb-row-pad-y) calc(var(--sb-pad-x) - var(--sb-inset));
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: transparent;
   color: var(--color-text);
   font: inherit;
@@ -728,16 +722,17 @@ function onLogoClick(): void {
 }
 .search-icon {
   flex: none;
-  transform: translateY(-0.5px);
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
 }
 .search-input {
   flex: 1;
   min-width: 0;
   color: var(--color-text);
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-b2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

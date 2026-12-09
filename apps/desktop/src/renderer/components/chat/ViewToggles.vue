@@ -2,9 +2,11 @@
 import { computed, inject, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { track } from '@moonshot-ai/app-client/contracts';
+import { useKimiWebClient } from '@moonshot-ai/app-client/client';
 import { panelApiKey } from '@moonshot-ai/app-client/panel';
 import { workspacesStore } from '@moonshot-ai/app-client/stores';
-import { Icon, IconButton } from '@moonshot-ai/app-ui';
+import { BrowserLiveViewKey } from '@moonshot-ai/app-components';
+import { Icon, IconButton, StatusDot } from '@moonshot-ai/app-ui';
 import { useNativeTerminal } from '../../composables/useNativeTerminal';
 import { shortcutTooltip } from '../../composables/useShortcuts';
 
@@ -24,6 +26,21 @@ function toggleTerminalPanel(): void {
 
 const panelApi = inject(panelApiKey, undefined);
 const panelOpen = computed(() => panelApi?.isVisible() ?? false);
+const liveView = inject(BrowserLiveViewKey, undefined);
+const client = useKimiWebClient();
+
+const browserOutOfView = computed(() => {
+  if (liveView === undefined) return false;
+  const sessionId = client.activeSessionId.value;
+  if (!sessionId) return false;
+  const state = liveView.state(sessionId);
+  return state !== null && !state.visible;
+});
+
+const panelToggleTooltip = computed(() => shortcutTooltip(
+  browserOutOfView.value ? `${t('browser.controlOutOfView')} · ${t('panel.openPanel')}` : t('panel.openPanel'),
+  'toggleRightPanel',
+));
 
 function toggleRightPanel(): void {
   track('session_menu_action', { action: 'togglePanel' });
@@ -40,21 +57,26 @@ function toggleRightPanel(): void {
       v-if="terminalStore.available"
       class="ch-terminal"
       :class="{ open: terminalStore.open.value }"
+      size="sm"
       :label="terminalToggleLabel"
       :tooltip="terminalTooltip.text"
       :keys="terminalTooltip.keys"
       @click="toggleTerminalPanel"
     >
-      <Icon name="terminal" size="sm" />
+      <Icon name="terminal" />
     </IconButton>
     <IconButton
       v-if="panelApi && !panelOpen"
-      class="ch-panel"
+      class="ch-panel-toggle"
+      size="sm"
       :label="t('panel.openPanel')"
-      :tooltip="t('panel.openPanel')"
+      :tooltip="panelToggleTooltip.text"
+      :keys="panelToggleTooltip.keys"
+      :aria-expanded="false"
       @click="toggleRightPanel"
     >
-      <Icon name="panel-expand-right" size="sm" />
+      <Icon name="panel-expand-right" />
+      <span v-if="browserOutOfView" class="ch-panel-live" aria-hidden="true"><StatusDot status="running" size="sm" /></span>
     </IconButton>
   </div>
 </template>
@@ -65,10 +87,17 @@ function toggleRightPanel(): void {
   align-items: center;
   gap: var(--space-1);
 }
+.ch-toggles:empty { display: none; }
 .ch-toggles button { -webkit-app-region: no-drag; }
-.ch-toggles .ch-terminal { width: var(--icon-button-sm); height: var(--icon-button-sm); border-radius: var(--radius-sm); }
-.ch-toggles .ch-terminal :deep(svg) { width: var(--p-ic-md); height: var(--p-ic-md); }
-.ch-terminal.open { background: var(--color-well); color: var(--color-text); }
-.ch-toggles .ch-panel { width: var(--icon-button-sm); height: var(--icon-button-sm); border-radius: var(--radius-sm); }
-.ch-toggles .ch-panel :deep(svg) { width: var(--p-ic-md); height: var(--p-ic-md); }
+.ch-terminal.open { background: var(--color-fill-2); color: var(--color-text); }
+.ch-panel-toggle { position: relative; }
+.ch-panel-live {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  display: flex;
+  border-radius: var(--radius-full);
+  box-shadow: 0 0 0 var(--browser-live-dot-halo) var(--color-bg);
+  pointer-events: none;
+}
 </style>

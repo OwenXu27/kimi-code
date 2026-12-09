@@ -66,7 +66,7 @@ defineExpose({ close });
     :aria-expanded="open"
     @click.stop="toggle"
   >
-    <Icon name="alert-triangle" size="sm" />
+    <Icon name="alert-triangle" size="md" />
   </button>
   <Teleport to="body">
     <Transition name="ui-menu-pop">
@@ -107,13 +107,14 @@ defineExpose({ close });
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--color-warning-soft);
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--color-warning);
   cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-out);
 }
-.sip-trigger:hover,
-.sip-trigger.open { box-shadow: inset 0 0 0 var(--p-hairline) var(--color-warning-bd); }
+.sip-trigger:hover { background: var(--color-fill-1); }
+.sip-trigger.open { background: var(--color-fill-2); }
 .sip-trigger:focus-visible { outline: none; box-shadow: var(--p-focus-ring); }
 .sip.ui-menu {
   display: block;

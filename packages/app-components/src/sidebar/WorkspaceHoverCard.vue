@@ -72,7 +72,9 @@ const hostFailure = computed(() => {
 <style scoped>
 .workspace-hover-card {
   position: fixed;
-  width: max-content;
+  box-sizing: border-box;
+  width: 280px;
+  min-width: 0;
   z-index: var(--z-dropdown);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -81,9 +83,10 @@ const hostFailure = computed(() => {
   user-select: none;
 }
 .whc-head {
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
   padding: var(--space-2) var(--space-3) var(--space-1);
 }
 .whc-directories { display: grid; gap: 0; }
@@ -92,7 +95,7 @@ const hostFailure = computed(() => {
   min-height: 26px;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
   width: 100%;
   padding: var(--space-1) var(--space-2);
   border: none;
@@ -110,12 +113,13 @@ button.whc-directory:hover:not(:disabled) { background: transparent; color: var(
 .whc-directory--static { cursor: text; user-select: text; }
 .whc-host { cursor: default; font-size: var(--text-xs); }
 .whc-host > .ws-icon { color: var(--color-text-faint); }
-.whc-host-copy { display: flex; align-items: center; gap: var(--space-1-5); min-width: 0; }
+.whc-host-copy { flex: 1; display: flex; align-items: center; gap: var(--space-1-5); min-width: 0; }
 .whc-host-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .whc-host-state { flex: none; color: var(--color-text-faint); }
 .whc-host-state:not(:first-child)::before { content: '·'; margin-right: var(--space-1-5); color: var(--color-text-faint); }
 .whc-host-state.failed { color: var(--color-danger); }
 .whc-path {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

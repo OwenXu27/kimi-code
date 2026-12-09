@@ -109,6 +109,7 @@ defineExpose({ toggle, openContext, close });
         <Icon name="server" size="sm" />
         {{ t('workspace.hostNotice.settings') }}
       </MenuItem>
+      <MenuItem separator />
       <MenuItem danger @click="act('remove')">
         <Icon name="close" size="sm" />
         {{ t('sidebar.removeWorkspace') }}

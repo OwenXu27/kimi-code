@@ -61,7 +61,7 @@ afterEach(() => {
 });
 
 describe('SessionRow environment indicator', () => {
-  it('labels no environment for a local session and shows its time', () => {
+  it('labels no environment for a local session and shows no time', () => {
     mountRow(session());
 
     expect(['worktreeSession.rowWorktree', 'worktreeSession.rowSettingUp', 'worktreeSession.rowInvalid'].map(environmentIcon)).toEqual([
@@ -69,16 +69,16 @@ describe('SessionRow environment indicator', () => {
       null,
       null,
     ]);
-    expect(view().getByText('1h')).toBeTruthy();
+    expect(view().queryByText('1h')).toBeNull();
     expect(rowEl().classList.contains('env-invalid')).toBe(false);
   });
 
-  it('labels a worktree session with the worktree icon before the time', () => {
+  it('labels an idle worktree session with the worktree icon and no time', () => {
     mountRow(session({ environment: 'worktree' }));
 
     const icon = environmentIcon('worktreeSession.rowWorktree')!;
     expect(icon.getAttribute('data-icon')).toBe('git-fork');
-    expect(follows(icon, view().getByText('1h'))).toBe(true);
+    expect(view().queryByText('1h')).toBeNull();
   });
 
   it.each<[string, Partial<Session>, string]>([
@@ -124,7 +124,7 @@ describe('SessionRow hover card', () => {
 
   it('stays closed when the pointer leaves before the delay', async () => {
     vi.useFakeTimers();
-    mountRow(session());
+    mountRow(session({ environment: 'worktree' }));
 
     rowEl().dispatchEvent(new MouseEvent('mouseenter'));
     await vi.advanceTimersByTimeAsync(300);
@@ -133,9 +133,29 @@ describe('SessionRow hover card', () => {
     expect(card()).toBeNull();
   });
 
-  it('stays open while the pointer is over the card and closes when the row is selected', async () => {
+  it('never opens for a local session without a pull request', async () => {
     vi.useFakeTimers();
     mountRow(session());
+
+    rowEl().dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(1000);
+    await nextTick();
+    expect(card()).toBeNull();
+  });
+
+  it('opens for a local session with a pull request', async () => {
+    vi.useFakeTimers();
+    mountRow(session({ pullRequest: { number: 3, state: 'open', url: 'https://example.test/pr/3' } }));
+
+    rowEl().dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.advanceTimersByTimeAsync(500);
+    await nextTick();
+    expect(card()).not.toBeNull();
+  });
+
+  it('stays open while the pointer is over the card and closes when the row is selected', async () => {
+    vi.useFakeTimers();
+    mountRow(session({ environment: 'worktree' }));
 
     rowEl().dispatchEvent(new MouseEvent('mouseenter'));
     await vi.advanceTimersByTimeAsync(500);

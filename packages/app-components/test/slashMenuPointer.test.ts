@@ -199,7 +199,9 @@ describe('skill source labels', () => {
 
     expect(document.querySelector('.mention-searching')?.textContent).toBe('Searching…');
     expect(document.querySelector('.mention-state')).toBeNull();
-    expect(document.querySelector('.composer-menu-hints')).toBeNull();
+    const hints = document.querySelector('.composer-menu-hints')?.textContent ?? '';
+    expect(hints).toContain('close');
+    expect(hints).not.toContain('complete');
   });
 
   it('shows the searching row without a Files header in the sessions submenu', async () => {
@@ -337,22 +339,23 @@ describe('popup height clamp', () => {
     return Number.parseFloat(document.querySelector<HTMLElement>(selector)!.style.maxHeight);
   }
 
-  it('shrinks the slash list when the key hints appear with the first matches', async () => {
+  it('keeps the key hints reserved from the empty state through the first matches', async () => {
     const items = ref<Array<{ name: string; desc: string }>>([]);
     app = createApp({ render: () => h(SlashMenu, { items: items.value, activeIndex: 0 }) });
     app.use(createKimiI18n({ locale: 'en' }));
     app.mount(host);
     await nextTick();
+    expect(document.querySelector('.composer-menu-hints')?.textContent).not.toContain('complete');
+    await vi.waitFor(() => expect(listMaxHeight('.slash-scroll')).toBeGreaterThan(0));
     const empty = listMaxHeight('.slash-scroll');
-    expect(empty).toBeGreaterThan(HINTS_HEIGHT);
 
     items.value = [{ name: '/new', desc: 'commands.new.desc' }];
     await nextTick();
-    expect(document.querySelector('.composer-menu-hints')).not.toBeNull();
-    await vi.waitFor(() => expect(listMaxHeight('.slash-scroll')).toBe(empty - HINTS_HEIGHT));
+    expect(document.querySelector('.composer-menu-hints')?.textContent).toContain('complete');
+    await vi.waitFor(() => expect(listMaxHeight('.slash-scroll')).toBe(empty));
   });
 
-  it('shrinks the mention list when the key hints appear with the first results', async () => {
+  it('keeps the mention key hints reserved from searching through the first results', async () => {
     const loaded = ref(false);
     app = createApp({
       render: () => h(MentionMenu, {
@@ -364,12 +367,13 @@ describe('popup height clamp', () => {
     app.use(createKimiI18n({ locale: 'en' }));
     app.mount(host);
     await nextTick();
+    expect(document.querySelector('.composer-menu-hints')?.textContent).not.toContain('complete');
+    await vi.waitFor(() => expect(listMaxHeight('.mention-scroll')).toBeGreaterThan(0));
     const searching = listMaxHeight('.mention-scroll');
-    expect(searching).toBeGreaterThan(HINTS_HEIGHT);
 
     loaded.value = true;
     await nextTick();
-    expect(document.querySelector('.composer-menu-hints')).not.toBeNull();
-    await vi.waitFor(() => expect(listMaxHeight('.mention-scroll')).toBe(searching - HINTS_HEIGHT));
+    expect(document.querySelector('.composer-menu-hints')?.textContent).toContain('complete');
+    await vi.waitFor(() => expect(listMaxHeight('.mention-scroll')).toBe(searching));
   });
 });

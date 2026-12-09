@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Icon } from '@moonshot-ai/app-ui';
+import { Icon, Spinner } from '@moonshot-ai/app-ui';
 import { openHostSettings } from '@moonshot-ai/app-client/composables';
 import { hostsStore } from '@moonshot-ai/app-client/stores';
 import { useHostFailureText } from './composables/useHostFailureText';
 
-const props = defineProps<{ hostId?: string }>();
+const props = defineProps<{ hostId?: string; bar?: boolean }>();
 
 const { t } = useI18n();
 
@@ -33,14 +33,18 @@ function openSettings(): void {
 </script>
 
 <template>
-  <div v-if="visible" class="host-notice" :class="`host-notice--${state}`" role="status">
-    <Icon class="host-notice-icon" :name="state === 'failed' ? 'alert-triangle' : 'server'" size="sm" />
+  <div v-if="visible" class="host-notice" :class="[`host-notice--${state}`, { 'host-notice--bar': bar }]" role="status">
+    <Icon class="host-notice-icon" :name="state === 'failed' ? 'alert-triangle' : 'server'" :size="bar ? 'ml' : 'sm'" />
     <span class="host-notice-copy">
-      <span class="host-notice-title" :title="t(`workspace.hostNotice.${state}`, { name })">{{ retrying ? t('workspace.hostState.retrying') : t(`workspace.hostNotice.${state}`, { name }) }}</span>
+      <span class="host-notice-title" :title="t(`workspace.hostNotice.${state}`, { name })">{{ retrying && !bar ? t('workspace.hostState.retrying') : t(`workspace.hostNotice.${state}`, { name }) }}</span>
       <span v-if="state === 'failed' && failure" class="host-notice-reason host-notice-reason--known" :title="failureTitle">{{ failure }}</span>
       <span v-else-if="state === 'failed' && error" class="host-notice-reason" :title="error">{{ error.split('\n', 1)[0] }}</span>
     </span>
-    <template v-if="state === 'failed'">
+    <span v-if="bar && retrying" class="host-notice-retrying">
+      <Spinner size="sm" aria-hidden="true" />
+      {{ t('workspace.hostState.retrying') }}
+    </span>
+    <template v-else-if="state === 'failed'">
       <button
         type="button"
         class="host-notice-action host-notice-reconnect"
@@ -122,4 +126,41 @@ function openSettings(): void {
 .host-notice-action:disabled { opacity: 0.5; cursor: not-allowed; }
 .host-notice-action:focus-visible { outline: none; border-radius: var(--radius-sm); box-shadow: var(--p-focus-ring); }
 .host-notice-action + .host-notice-action { margin-inline-start: var(--space-1); }
+
+.host-notice--bar {
+  gap: var(--space-2);
+  padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-3);
+  border: var(--p-hairline) solid var(--color-composer-line);
+  border-radius: var(--radius-composer);
+  background: var(--color-composer-bg);
+  color: var(--color-text);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
+}
+.host-notice--bar .host-notice-icon { color: var(--color-text-faint); }
+.host-notice--bar.host-notice--failed .host-notice-icon { color: var(--color-warning); }
+.host-notice--bar .host-notice-reason { font-size: var(--text-xs); }
+.host-notice--bar .host-notice-action {
+  display: inline-flex;
+  align-items: center;
+  height: calc(var(--lh-b2) + var(--space-2));
+  padding: 0 10px;
+  border: var(--p-hairline) solid var(--color-composer-line);
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  text-decoration: none;
+}
+.host-notice--bar .host-notice-action:hover:not(:disabled) { background: var(--color-fill-1); }
+.host-notice--bar .host-notice-action + .host-notice-action { margin-inline-start: 0; }
+.host-notice-retrying {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1-5);
+  color: var(--color-text-faint);
+  font-size: var(--text-xs);
+  line-height: var(--lh-c1);
+}
 </style>

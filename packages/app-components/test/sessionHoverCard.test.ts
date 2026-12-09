@@ -183,7 +183,7 @@ describe('SessionHoverCard', () => {
     expect(textOf(directory(card, '/srv/plain'))).toBe('plain /srv/plain');
   });
 
-  it('strikes the path, warns and hides the pull request when the worktree directory is gone', async () => {
+  it('drops the path, warns and hides the pull request when the worktree directory is gone', async () => {
     stores.sessions = [worktreeRecord({ missing: true })];
     stores.roots = [WORKTREE];
     stores.rows = [{ path: WORKTREE, primary: true, state: { status: 'missing' } }];
@@ -193,7 +193,8 @@ describe('SessionHoverCard', () => {
     expect(text).toContain(zh('worktreeSession.worktreeMissing'));
     expect(text).not.toContain(zh('worktreeSession.createdFrom', { ref: 'main' }));
     expect(text).toContain('kimi/1104-b8b6');
-    expect(within(card).getByText('~/.kimi-code/worktrees/cursor-worktree-entry-test').classList.contains('missing')).toBe(true);
+    expect(text).not.toContain('~/.kimi-code/worktrees/cursor-worktree-entry-test');
+    expect(card.querySelector('.shc-path')).toBeNull();
     expect(within(card).queryByRole('button')).toBeNull();
   });
 

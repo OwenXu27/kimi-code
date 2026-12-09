@@ -323,19 +323,22 @@ describe('sessionInfoStore', () => {
     expect(sessionInfoStore().rows('s1')[0]?.state).toEqual({ status: 'ready', value: gitStatus('feature') });
   });
 
-  it('keeps existing data when a refresh fails and recovers on the next refresh', async () => {
+  it('keeps existing data when a refresh fails, reports the failure and recovers on the next refresh', async () => {
     const getGitStatusBatch = vi.fn()
       .mockResolvedValueOnce(statusBatch({ '/a': gitStatus('main') }))
       .mockRejectedValueOnce(new Error('request timed out'))
       .mockResolvedValueOnce(statusBatch({ '/a': gitStatus('feature') }));
     mockBatches(getGitStatusBatch, vi.fn().mockResolvedValue(prBatch({ '/a': null })));
     await useSessionInfo().observe('s1', folders('/a'));
+    expect(sessionInfoStore().rows('s1')[0]?.refreshError).toBeUndefined();
 
     await useSessionInfo().refresh('s1');
     expect(sessionInfoStore().rows('s1')[0]?.state).toEqual({ status: 'ready', value: gitStatus('main') });
+    expect(sessionInfoStore().rows('s1')[0]?.refreshError).toBe('request timed out');
 
     await useSessionInfo().refresh('s1');
     expect(sessionInfoStore().rows('s1')[0]?.state).toEqual({ status: 'ready', value: gitStatus('feature') });
+    expect(sessionInfoStore().rows('s1')[0]?.refreshError).toBeUndefined();
   });
 
   it('shows a load failure with its output when there is no earlier data', async () => {

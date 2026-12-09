@@ -311,7 +311,7 @@ function saveBounds(win: BaseWindow): void {
   } catch {}
 }
 
-const TRAFFIC_LIGHT_POSITION = { x: 16, y: 17 } as const;
+const TRAFFIC_LIGHT_POSITION = { x: 19, y: 18 } as const;
 const WINDOWS_TITLEBAR_HEIGHT = 40;
 
 export function usesCustomTitleBar(platform: NodeJS.Platform, linuxNativeTitleBar: boolean): boolean {

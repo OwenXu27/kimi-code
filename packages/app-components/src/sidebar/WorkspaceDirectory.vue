@@ -5,22 +5,21 @@ import { nativePath } from '@moonshot-ai/app-core/lib';
 import { hostsStore, sessionViewsStore, workspacesStore } from '@moonshot-ai/app-client/stores';
 import WorkspaceIcon from '../WorkspaceIcon.vue';
 import { useWorkspaceRename } from './useWorkspaceRename';
+import TruncationTip from './TruncationTip.vue';
+import { isTextTruncated, useTruncationTip } from './useTruncationTip';
 import { Icon, IconButton, useImeComposition } from '@moonshot-ai/app-ui';
 import { computed } from 'vue';
 
 const { t } = useI18n();
 
-const props = defineProps<{
+defineProps<{
   wsMenuOpenId: string | null;
-  workspaceHoverEnabled?: boolean;
 }>();
 
 const emit = defineEmits<{
   createInWorkspace: [workspaceId: string];
   openMenu: [workspace: WorkspaceView, event: MouseEvent];
   toggleMenu: [workspace: WorkspaceView, event: MouseEvent];
-  workspaceHoverStart: [workspace: WorkspaceView, anchor: { right: number; top: number }];
-  workspaceHoverEnd: [];
 }>();
 
 const sessionViews = sessionViewsStore();
@@ -48,14 +47,15 @@ function setRenameInputRef(el: unknown): void {
   renameInputRef.value = el instanceof HTMLInputElement ? el : null;
 }
 
-function onWorkspaceMouseEnter(workspace: WorkspaceView, event: MouseEvent): void {
-  if (!props.workspaceHoverEnabled || props.wsMenuOpenId !== null || renamingId.value === workspace.id) return;
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  emit('workspaceHoverStart', workspace, { right: rect.right, top: rect.top });
-}
+const { tip: nameTip, schedule: scheduleNameTip, hide: hideNameTip } = useTruncationTip();
 
-function onWorkspaceMouseLeave(): void {
-  emit('workspaceHoverEnd');
+function onWorkspaceMouseEnter(workspace: WorkspaceView, event: MouseEvent): void {
+  if (renamingId.value === workspace.id) return;
+  const row = event.currentTarget as HTMLElement;
+  scheduleNameTip(row, workspace.name, () => {
+    const name = row.querySelector<HTMLElement>('.ws-dir-name');
+    return name !== null && isTextTruncated(name);
+  });
 }
 </script>
 
@@ -65,10 +65,10 @@ function onWorkspaceMouseLeave(): void {
     :key="g.workspace.id"
     class="ws-dir"
     :class="{ on: g.workspace.id === activeWorkspaceId, 'host-unavailable': hostsStore().unavailable(g.workspace.hostId) }"
-    @click="emit('createInWorkspace', g.workspace.id); emit('workspaceHoverEnd')"
+    @click="hideNameTip(); emit('createInWorkspace', g.workspace.id)"
     @mouseenter="onWorkspaceMouseEnter(g.workspace, $event)"
-    @mouseleave="onWorkspaceMouseLeave"
-    @contextmenu="emit('openMenu', g.workspace, $event)"
+    @mouseleave="hideNameTip"
+    @contextmenu="hideNameTip(); emit('openMenu', g.workspace, $event)"
   >
     <div class="ws-dir-row">
       <WorkspaceIcon class="ws-dir-icon" :host-id="g.workspace.hostId" status="all" />
@@ -104,6 +104,7 @@ function onWorkspaceMouseLeave(): void {
     </div>
     <div class="ws-dir-sub">{{ nativePath(g.workspace.root) }}</div>
   </div>
+  <TruncationTip :tip="nameTip" />
   <div v-if="groups.length === 0" class="empty">
     {{ t('workspace.noWorkspace') }}
   </div>
@@ -112,17 +113,17 @@ function onWorkspaceMouseLeave(): void {
 <style scoped>
 .ws-dir {
   display: block;
-  padding: 8px calc(var(--sb-pad-x) - var(--sb-inset));
-  border-radius: var(--radius-sm);
+  padding: var(--sb-row-pad-y, var(--space-1-5)) calc(var(--sb-pad-x) - var(--sb-inset));
+  border-radius: var(--radius-md);
   cursor: pointer;
   position: relative;
   user-select: none;
 }
 .ws-dir:hover {
-  background: var(--sb-hover, var(--color-hover));
+  background: var(--sb-hover, var(--color-fill-1));
 }
 .ws-dir.on {
-  background: var(--sb-selected, var(--color-selected));
+  background: var(--sb-selected, var(--color-fill-2));
 }
 .ws-dir + .ws-dir {
   margin-top: var(--space-05);
@@ -135,15 +136,17 @@ function onWorkspaceMouseLeave(): void {
 }
 .ws-dir-icon {
   flex: none;
-  color: var(--color-text-muted);
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
+  color: var(--color-text);
 }
 .ws-dir.host-unavailable .ws-dir-name { color: var(--color-text-faint); }
 .ws-dir-name {
   flex: 1;
   min-width: 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-caption);
-  line-height: var(--leading-tight);
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+  line-height: var(--lh-b2);
   color: var(--color-text);
   overflow: hidden;
   white-space: nowrap;
@@ -168,13 +171,18 @@ function onWorkspaceMouseLeave(): void {
   flex: 1;
   min-width: 0;
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-caption);
+  box-sizing: border-box;
+  height: calc(var(--lh-b2) + 2 * var(--sb-row-pad-y, var(--space-1-5)));
+  margin-block: calc(-1 * var(--sb-row-pad-y, var(--space-1-5)));
+  margin-inline-start: calc(-1 * var(--space-1));
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+  line-height: var(--lh-b2);
   color: var(--color-text);
   background: var(--color-bg);
   border: var(--p-hairline) solid var(--color-accent);
-  border-radius: var(--radius-sm);
-  padding: 2px 5px;
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-1);
   outline: none;
 }
 .ws-dir:hover .ws-dir-act,
@@ -184,10 +192,10 @@ function onWorkspaceMouseLeave(): void {
   transition: opacity var(--duration-fast) var(--ease-out);
 }
 .ws-dir-sub {
-  margin: var(--space-1) 0 0;
+  margin: 0;
   color: var(--color-text-faint);
   font-size: var(--text-xs);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-c1);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: clip;

@@ -1858,9 +1858,7 @@ defineExpose({ confirmDiscard });
 .hint { font-family: var(--font-ui); font-size: var(--text-xs); line-height: var(--leading-normal); color: var(--color-text-faint); }
 
 .body :deep(.ui-seg),
-.body :deep(.ui-select__trigger),
-.body :deep(.ui-button),
-.archive-search {
+.body :deep(.ui-button) {
   border-width: var(--p-hairline);
 }
 
@@ -1909,8 +1907,8 @@ defineExpose({ confirmDiscard });
 .panel-title { margin: 0 0 var(--space-2); font-family: var(--font-ui); font-size: var(--text-base); font-weight: var(--weight-medium); letter-spacing: 0; color: var(--color-text); }
 .panel-desc { margin: 0; font-family: var(--font-ui); font-size: var(--text-xs); line-height: var(--leading-normal); color: var(--color-text-muted); max-width: 560px; }
 .archive-toolbar { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); flex-wrap: wrap; }
-.archive-search { flex: 1; min-width: 200px; height: 36px; display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border-radius: var(--radius-md); border: var(--p-hairline) solid var(--color-line); color: var(--color-text-faint); font-size: var(--text-xs); background: var(--color-surface-overlay); transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
-.archive-search:focus-within { border-color: var(--color-accent); box-shadow: var(--p-focus-ring); color: var(--color-text-muted); }
+.archive-search { flex: 1; min-width: 200px; height: 32px; display: flex; align-items: center; gap: var(--space-2); padding: 0 10px; border-radius: var(--radius-md); border: 1px solid transparent; color: var(--color-text-faint); font-size: var(--text-xs); background: var(--color-fill-1); transition: border-color var(--duration-fast) var(--ease-out); }
+.archive-search:focus-within { border-color: var(--color-accent); color: var(--color-text-muted); }
 .archive-search svg { width: 15px; height: 15px; flex: none; }
 .archive-search input { width: 100%; border: none; outline: none; background: transparent; font: inherit; color: var(--color-text); }
 .archive-list { display: flex; flex-direction: column; gap: var(--space-4); }

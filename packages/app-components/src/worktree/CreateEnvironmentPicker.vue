@@ -187,7 +187,6 @@ function onPanelKeydown(event: KeyboardEvent): void {
     @panel-keydown="onPanelKeydown"
   >
     <template #chip>
-      <Icon class="wce-chip-icon" :name="current.icon" size="md" />
       <span class="wce-chip-name">{{ current.label }}</span>
     </template>
     <div
@@ -223,11 +222,8 @@ function onPanelKeydown(event: KeyboardEvent): void {
 .wce {
   flex: none;
 }
-.wce-chip-icon {
-  flex: none;
-}
 .wce-chip-name {
-  font-weight: var(--weight-option-label);
+  white-space: nowrap;
 }
 .wce :deep(.wce-panel) {
   gap: var(--space-05);

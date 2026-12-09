@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createApp, h, nextTick, reactive, type App } from 'vue';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Session } from '@moonshot-ai/app-core/client/types';
 import { createKimiI18n } from '@moonshot-ai/app-i18n';
 import SessionRow from '../src/SessionRow.vue';
@@ -46,36 +46,57 @@ function mockWidths(clientWidth: number, scrollWidth: number): void {
   Object.defineProperty(inner, 'scrollWidth', { value: scrollWidth, configurable: true });
 }
 
+function tip(): HTMLElement | null {
+  return document.body.querySelector<HTMLElement>('.sb-trunc-tip');
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
 afterEach(() => {
   app?.unmount();
   app = null;
   host.remove();
+  vi.useRealTimers();
 });
 
-describe('SessionRow hover scroll', () => {
-  it('marks the title scrollable and injects the scroll vars on hover', async () => {
+describe('SessionRow truncation tooltip', () => {
+  it('shows the full title to the right of the row after 500ms when the title is truncated', async () => {
     mountRow({ row: session() });
     await nextTick();
     mockWidths(100, 260);
-    const { row, box } = titleEls();
+    const { row } = titleEls();
+    row.getBoundingClientRect = () => ({ top: 10, bottom: 42, left: 0, right: 200, width: 200, height: 32, x: 0, y: 10, toJSON: () => ({}) });
 
     row.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(499);
+    await nextTick();
+    expect(tip()).toBeNull();
 
-    expect(box.classList.contains('scrollable')).toBe(true);
-    expect(box.style.getPropertyValue('--sb-scroll-d')).toBe('-168px');
-    expect(box.style.getPropertyValue('--sb-scroll-dur')).toBe('4200ms');
+    vi.advanceTimersByTime(1);
+    await nextTick();
+    const bubble = tip();
+    expect(bubble?.textContent).toBe('a very long session title that will not fit in the sidebar');
+    expect(bubble?.style.left).toBe('208px');
+    expect(bubble?.style.top).toBe('26px');
+
+    row.dispatchEvent(new MouseEvent('mouseleave'));
+    await nextTick();
+    expect(tip()).toBeNull();
   });
 
-  it('stays put when the title fits the sidebar', async () => {
+  it('stays hidden when the title fits the sidebar', async () => {
     mountRow({ row: session() });
     await nextTick();
-    mockWidths(260, 260);
-    const { row, box } = titleEls();
+    mockWidths(260, 120);
+    const { row } = titleEls();
 
     row.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(500);
+    await nextTick();
 
-    expect(box.classList.contains('scrollable')).toBe(false);
-    expect(box.style.getPropertyValue('--sb-scroll-d')).toBe('');
+    expect(tip()).toBeNull();
   });
 
   it('re-measures on the next hover after the title shrinks', async () => {
@@ -83,16 +104,36 @@ describe('SessionRow hover scroll', () => {
     mountRow(state);
     await nextTick();
     mockWidths(100, 260);
-    const { row, box } = titleEls();
+    const { row } = titleEls();
 
     row.dispatchEvent(new MouseEvent('mouseenter'));
-    expect(box.classList.contains('scrollable')).toBe(true);
+    vi.advanceTimersByTime(500);
+    await nextTick();
+    expect(tip()).not.toBeNull();
+    row.dispatchEvent(new MouseEvent('mouseleave'));
 
     state.row = session({ title: 'short' });
     await nextTick();
     mockWidths(200, 120);
     row.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(500);
+    await nextTick();
 
-    expect(box.classList.contains('scrollable')).toBe(false);
+    expect(tip()).toBeNull();
+  });
+
+  it('does not open a tooltip when the pointer leaves before the delay', async () => {
+    mountRow({ row: session() });
+    await nextTick();
+    mockWidths(100, 260);
+    const { row } = titleEls();
+
+    row.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(300);
+    row.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(500);
+    await nextTick();
+
+    expect(tip()).toBeNull();
   });
 });

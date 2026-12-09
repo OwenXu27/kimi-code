@@ -225,11 +225,10 @@ onUnmounted(hideHover);
     @panel-keydown="onPanelKeydown"
   >
     <template #chip>
-      <span class="wsb-glyph" :data-glyph="glyphIcon">
-        <Icon :name="glyphIcon" size="md" />
-        <StatusDot v-if="includesLocalChanges" class="wsb-dot" status="unread" size="sm" />
+      <span class="wsb-chip-label" :data-glyph="glyphIcon">
+        <span class="wsb-chip-name">{{ branchName }}</span>
+        <StatusDot v-if="includesLocalChanges" class="wsb-chip-dot" status="unread" size="sm" />
       </span>
-      <span class="wsb-chip-name">{{ branchName }}</span>
     </template>
     <template #extra>
       <div v-if="hoverOpen && !open" class="wsb-hover ui-tip-surface" role="tooltip">
@@ -322,12 +321,21 @@ onUnmounted(hideHover);
   flex: 0 1 auto;
   min-width: 88px;
 }
+.wsb-chip-label {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
 .wsb-chip-name {
   min-width: 0;
   overflow: hidden;
-  font-weight: var(--weight-option-label);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.wsb-chip-dot {
+  position: absolute;
+  top: 0;
+  right: calc(-1 * var(--space-1));
 }
 .wsb-glyph {
   position: relative;

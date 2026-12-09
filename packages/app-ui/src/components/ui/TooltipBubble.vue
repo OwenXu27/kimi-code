@@ -300,7 +300,7 @@ onBeforeUnmount(() => {
 .ui-tip__bubble--arrow {
   overflow: visible;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   background: #2b2b2b;
   color: white;
   font: 400 14px/20px "PingFang SC", var(--font-ui);

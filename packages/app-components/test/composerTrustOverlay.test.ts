@@ -125,8 +125,9 @@ describe('Composer project trust overlay', () => {
     expect(overlay.querySelector('.trust-overlay-text')?.textContent).toBe('正在检查信任状态…');
     expect(host.querySelector('.toolbar-right .status-note')).toBeNull();
 
-    const toolbar = card.querySelector<HTMLElement>('.toolbar')!;
+    const toolbar = host.querySelector<HTMLElement>('.toolbar')!;
     expect(toolbar.hasAttribute('inert')).toBe(true);
+    expect(card.querySelector('.composer-actions')?.hasAttribute('inert')).toBe(true);
     expect(card.querySelector('.cin-wrap')?.hasAttribute('inert') ?? false).toBe(false);
 
     composer.loadForEdit('等待期间继续写的草稿', createComposerSnapshot(textToDoc('等待期间继续写的草稿'), [], []));

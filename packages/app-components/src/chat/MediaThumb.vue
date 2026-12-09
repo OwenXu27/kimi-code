@@ -94,13 +94,14 @@ const isLocalUrl = computed(() => props.url?.startsWith('blob:') === true || pro
         />
         <span v-else class="media-thumb-media media-thumb-tile" aria-hidden="true" />
         <span v-if="uploading" class="media-thumb-badge" aria-hidden="true">
-          <Spinner size="sm" :label="t('composer.uploading')" />
+          <Spinner :size="size === 'composer' ? 'md' : 'sm'" :label="t('composer.uploading')" />
+          <span v-if="size === 'composer'" class="media-thumb-badge-label">{{ t('composer.uploading') }}</span>
         </span>
         <span v-else-if="error" class="media-thumb-badge is-error" aria-hidden="true">
-          <Icon name="info" size="sm" />
+          <Icon :name="size === 'composer' ? 'alert-triangle' : 'info'" size="sm" />
         </span>
-        <span v-else-if="kind === 'video'" class="media-thumb-badge" aria-hidden="true">
-          <Icon name="play" size="sm" />
+        <span v-else-if="kind === 'video'" class="media-thumb-badge is-video" aria-hidden="true">
+          <Icon name="play" :size="size === 'composer' ? 'md' : 'sm'" />
         </span>
       </button>
     </Tooltip>
@@ -119,7 +120,7 @@ const isLocalUrl = computed(() => props.url?.startsWith('blob:') === true || pro
               @mousedown.prevent
               @click.stop="emit('mention')"
             >
-              <Icon name="at" size="sm" />
+              <Icon :name="size === 'composer' ? 'message' : 'at'" :size="size === 'composer' ? 'md' : 'sm'" />
             </button>
           </Tooltip>
         </span>
@@ -131,7 +132,7 @@ const isLocalUrl = computed(() => props.url?.startsWith('blob:') === true || pro
               :aria-label="removeLabel ?? t('composer.remove')"
               @click.stop="emit('remove')"
             >
-              <Icon name="trash" size="sm" />
+              <Icon name="trash" :size="size === 'composer' ? 'md' : 'sm'" />
             </button>
           </Tooltip>
         </span>
@@ -264,9 +265,17 @@ const isLocalUrl = computed(() => props.url?.startsWith('blob:') === true || pro
 }
 .media-thumb.is-composer .media-thumb-ordinal {
   position: absolute;
-  right: var(--space-1);
-  bottom: var(--space-1);
-  border-radius: var(--radius-composer-media-control);
+  top: var(--space-1);
+  left: var(--space-1);
+  min-width: 0;
+  height: auto;
+  padding: 0 5px;
+  background: var(--color-composer-bg);
+  color: var(--color-text);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--lh-c1);
+  border-radius: var(--radius-sm);
   corner-shape: var(--corner-shape-composer);
   transition: opacity var(--duration-fast) var(--ease-out);
 }
@@ -340,6 +349,74 @@ const isLocalUrl = computed(() => props.url?.startsWith('blob:') === true || pro
 .media-thumb-tool:focus-visible {
   outline: none;
   box-shadow: var(--p-focus-ring);
+}
+.media-thumb.is-composer .media-thumb-btn {
+  border-color: transparent;
+  background: var(--color-fill-2);
+}
+.media-thumb.is-composer .media-thumb-btn:hover {
+  border-color: transparent;
+}
+.media-thumb.is-composer.is-error .media-thumb-btn {
+  border: 1px solid var(--color-danger);
+}
+.media-thumb.is-composer.is-dragging .media-thumb-btn {
+  opacity: 0.4;
+}
+.media-thumb.is-composer .media-thumb-badge {
+  flex-direction: column;
+  gap: var(--space-05);
+  width: auto;
+  height: auto;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--color-text-faint);
+}
+.media-thumb-badge-label {
+  font-size: var(--text-xs);
+  line-height: var(--lh-c1);
+  white-space: nowrap;
+}
+.media-thumb.is-composer .media-thumb-badge.is-error {
+  top: 3px;
+  right: 3px;
+  left: auto;
+  transform: none;
+  color: var(--color-danger);
+}
+.media-thumb.is-composer .media-thumb-badge.is-video {
+  top: auto;
+  bottom: 6px;
+  left: 6px;
+  transform: none;
+  color: var(--color-text);
+}
+.media-thumb.is-composer .media-thumb-dock.has-tools::before {
+  z-index: 1;
+}
+.media-thumb.is-composer .media-thumb-actions {
+  z-index: 2;
+  gap: var(--space-1);
+}
+.media-thumb.is-composer .media-thumb-tool-slot {
+  width: var(--icon-button-sm);
+  height: var(--icon-button-sm);
+}
+.media-thumb.is-composer .media-thumb-tool {
+  border-radius: var(--radius-sm);
+  background: var(--color-composer-bg);
+  color: var(--color-text);
+}
+.media-thumb.is-composer .media-thumb-tool:hover {
+  background: var(--color-composer-bg);
+}
+@media (hover: hover) {
+  .media-thumb.is-composer:not(.is-dragging):hover .media-thumb-ordinal,
+  .media-thumb.is-composer:not(.is-dragging):focus-within .media-thumb-ordinal {
+    opacity: 1;
+  }
 }
 @media (hover: none) {
   .media-thumb.is-composer .media-thumb-dock.has-tools::before {

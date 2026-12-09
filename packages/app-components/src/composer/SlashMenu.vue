@@ -102,7 +102,7 @@ defineExpose({ el: menuEl });
     </div>
     <!-- Overlay scroll indicator (the native bar is hidden — it ate row width) -->
     <div v-if="thumb && items.length > 0" class="scroll-thumb" @pointerdown="onThumbPointerDown" :style="{ top: `${thumb.top}px`, height: `${thumb.height}px` }" />
-    <ComposerMenuHints v-if="showHints" />
+    <ComposerMenuHints v-if="showHints" :esc-only="items.length === 0" />
   </div>
 </template>
 
@@ -111,8 +111,10 @@ defineExpose({ el: menuEl });
   position: absolute;
   bottom: calc(100% + var(--space-2));
   left: 0;
-  right: 0;
-  padding: var(--space-1-5) var(--space-3);
+  width: var(--composer-menu-width);
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-1);
   background: var(--color-menu-bg-frost);
   -webkit-backdrop-filter: var(--p-menu-backdrop);
   backdrop-filter: var(--p-menu-backdrop);
@@ -145,8 +147,6 @@ defineExpose({ el: menuEl });
 
 .slash-scroll {
   max-height: var(--p-slash-menu-h);
-  margin: 0 calc(-1 * var(--menu-row-hug));
-  padding: 0 var(--menu-row-hug);
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -156,14 +156,14 @@ defineExpose({ el: menuEl });
   display: inline-flex;
   align-self: center;
   flex: none;
-  width: var(--p-ic-sm);
-  height: var(--p-ic-sm);
+  width: var(--p-ic-menu);
+  height: var(--p-ic-menu);
   color: var(--color-text-faint);
 }
 .slash-icon :deep(svg) {
   display: block;
-  width: var(--p-ic-sm);
-  height: var(--p-ic-sm);
+  width: var(--p-ic-menu);
+  height: var(--p-ic-menu);
 }
 .slash-item:hover .slash-icon,
 .slash-item.active .slash-icon {
@@ -173,33 +173,29 @@ defineExpose({ el: menuEl });
 .slash-item {
   display: flex;
   align-items: baseline;
-  gap: var(--space-2);
-  margin: 0 calc(-1 * var(--menu-row-hug));
-  padding: var(--menu-row-padding-block) var(--menu-row-padding-inline);
+  gap: var(--space-1-5);
+  padding: var(--menu-item-padding-block) var(--menu-item-padding-inline);
   cursor: pointer;
   font-family: var(--font-ui);
-  font-size: var(--ui-b2);
-  border-radius: var(--radius-menu-row);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
+  border-radius: var(--radius-md);
 }
 
 .slash-item:hover {
-  background: var(--color-hover);
+  background: var(--color-fill-1);
 }
 .slash-item.active {
-  background: var(--color-selected);
-}
-
-.slash-item + .slash-item {
-  margin-top: var(--menu-rows-seam);
+  background: var(--color-fill-2);
 }
 
 .slash-name {
   flex: none;
   max-width: 60%;
   color: var(--color-text);
-  font-weight: 500;
+  font-weight: var(--weight-regular);
   min-width: 0;
-  line-height: var(--leading-normal);
+  line-height: var(--lh-b2);
   overflow-wrap: anywhere;
 }
 .slash-match {
@@ -207,8 +203,11 @@ defineExpose({ el: menuEl });
 }
 
 .slash-empty {
-  padding: var(--space-1-5) var(--space-1);
-  color: var(--color-text-muted);
+  padding: var(--menu-item-padding-block) var(--menu-item-padding-inline);
+  color: var(--color-text-faint);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
 }
 
 @media (hover: none) {
@@ -223,9 +222,9 @@ defineExpose({ el: menuEl });
   flex: 1;
   min-width: 0;
   color: var(--color-text-muted);
-  font-size: var(--ui-b2);
+  font-size: var(--text-base);
   font-weight: var(--weight-regular);
-  line-height: var(--leading-normal);
+  line-height: var(--lh-b2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

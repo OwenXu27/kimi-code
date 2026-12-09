@@ -73,7 +73,7 @@ export function buildWorkModePill(spec: WorkModePillSpec, onDismiss: () => void)
   const icon = document.createElement('span');
   icon.className = 'wm-icon';
   icon.setAttribute('aria-hidden', 'true');
-  icon.innerHTML = iconSvg(spec.mode === 'goal' ? 'target' : 'file-edit', 'sm');
+  icon.innerHTML = iconSvg(spec.mode === 'goal' ? 'target' : 'check-list', 'sm');
   const label = document.createElement('span');
   label.textContent = spec.label;
   const dismiss = document.createElement('button');

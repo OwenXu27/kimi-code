@@ -64,8 +64,7 @@ import { usePageTitle } from '@moonshot-ai/app-client/composables';
 import { useSidebarLayout } from '@moonshot-ai/app-client/composables';
 import { useFilePreview } from '@moonshot-ai/app-client/composables';
 import { usePanelTabs } from '@moonshot-ai/app-client/composables';
-import { panelApiKey, type PanelApi, type BrowserTabPayload, type BtwTabPayload, type CompactionTabPayload, type FileTabPayload, type PanelLauncherType, type TermTabPayload, type TurnDiffTabPayload, DRAFT_CONTEXT_KEY_PREFIX } from '@moonshot-ai/app-client/panel';
-import { panelLauncherItems } from './lib/panelLauncher';
+import { panelApiKey, type PanelApi, type BrowserTabPayload, type BtwTabPayload, type CompactionTabPayload, type FileTabPayload, type TermTabPayload, type TurnDiffTabPayload, DRAFT_CONTEXT_KEY_PREFIX } from '@moonshot-ai/app-client/panel';
 import { useIsMobile } from '@moonshot-ai/app-client/composables';
 import { createAppViewportVarsWriter, openFileAttachment, restoreSendDraftAtOrigin } from '@moonshot-ai/app-client/lib';
 import type { FilePreviewRequest, SwarmMember } from '@moonshot-ai/app-core/client';
@@ -1099,13 +1098,6 @@ watch(deadBtwTabIds, reapPanelTabs);
 
 const canOpenTermTab = computed(() => terminalStore.available && !isMobile.value);
 const canOpenBrowserTab = computed(() => canUseNativeBrowser() && !isMobile.value);
-const sessionInfoAvailableTabs = computed(() => panelLauncherItems({
-  diff: Boolean(client.activeSessionId.value),
-  files: Boolean(client.activeWorkspaceId.value),
-  browser: canOpenBrowserTab.value,
-  term: canOpenTermTab.value,
-  btw: Boolean(client.activeSessionId.value),
-}, t));
 const localPagesCapability = createLocalPagesCapability(() => getLocalFileBrowserBridge()?.browserLocalPagesAllowed() ?? Promise.resolve(false));
 const localHtmlOpener = createLocalHtmlOpener({
   bridge: getLocalFileBrowserBridge(),
@@ -1376,10 +1368,6 @@ function onTerminalWindowResize(): void {
 
 const conversationPaneRef = ref<InstanceType<typeof ConversationPane> | null>(null);
 const panelTabsRef = ref<InstanceType<typeof PanelTabs> | null>(null);
-
-function openSessionInfoTab(type: PanelLauncherType): void {
-  void panelTabsRef.value?.openLauncherTab(type);
-}
 
 const { contextInspectorEnabled } = useContextInspector();
 const disabledContextTabIds = computed(() =>
@@ -2598,13 +2586,11 @@ function openPr(url: string): void {
       :working="working"
       :loading-more-error="loadMoreMessagesError"
       :panel-tabs="panel.panelTabs.value"
-      :available-tabs="sessionInfoAvailableTabs"
       @select-workspace="handleDraftWorkspaceSelect($event)"
       @add-workspace="requestWorkspaceDialog()"
       @open-pr="openPr"
       @open-diff="panel.openDiffDetail"
       @activate-tab="panel.activateTab"
-      @open-tab="openSessionInfoTab"
       @show-tabs="panel.showPanel"
       @submit="handleSubmit($event)"
       @steer="handleSteer($event)"
@@ -2650,17 +2636,17 @@ function openPr(url: string): void {
     />
 
     <IconButton
-      v-if="!isMobile"
+      v-if="!isMobile && mainView === 'sessionAdmin' && !panel.panelVisible.value"
       class="right-panel-toggle"
       size="sm"
       :label="rightPanelToggleLabel"
       :tooltip="rightPanelTooltip.text"
       :keys="rightPanelTooltip.keys"
-      :aria-expanded="panel.panelVisible.value"
+      :aria-expanded="false"
       @click="toggleRightPanel"
     >
-      <Icon :name="panel.panelVisible.value ? 'panel-collapse-right' : 'panel-expand-right'" size="sm" />
-      <span v-if="browserOutOfView" class="right-panel-live" aria-hidden="true"><StatusDot status="running" /></span>
+      <Icon name="panel-expand-right" />
+      <span v-if="browserOutOfView" class="right-panel-live" aria-hidden="true"><StatusDot status="running" size="sm" /></span>
     </IconButton>
 
     <IconButton
@@ -3064,14 +3050,6 @@ function openPr(url: string): void {
   z-index: var(--z-sticky);
   -webkit-app-region: no-drag;
 }
-.app:not(.mobile) :deep(.ch-panel),
-.app:not(.mobile) :deep(.ch-toggles:not(:has(.ch-terminal))),
-.app:not(.mobile) :deep(.ptb-hide) {
-  display: none;
-}
-.app:not(.mobile) :deep(.chat-header) {
-  transition: padding-left 0.28s cubic-bezier(0.4, 0, 0.2, 1), padding-right var(--duration-slow) var(--ease-in-out);
-}
 .app:not(.mobile) :deep(.session-admin .sa-head) {
   transition: padding-right var(--duration-slow) var(--ease-in-out);
 }
@@ -3081,65 +3059,64 @@ function openPr(url: string): void {
 .app:not(.mobile).panel-context-switching :deep(.session-admin .sa-head) {
   transition: none;
 }
-.app:not(.mobile):not(.right-panel-open) :deep(.chat-header),
 .app:not(.mobile):not(.right-panel-open) :deep(.session-admin .sa-head) {
   padding-right: calc(var(--panel-head-inset) + var(--icon-button-sm) + var(--space-2));
 }
-.app:not(.mobile) :deep(.panel-tab-bar) {
-  padding-right: calc(var(--panel-head-inset) + var(--icon-button-sm) + var(--space-05));
+.app:not(.mobile) :deep(.con .empty-toggles) {
+  right: var(--panel-head-inset);
 }
 
 .sidebar-toggle-btn {
   position: absolute;
-  top: 11px;
-  left: 16px;
+  top: var(--panel-head-inset);
+  left: var(--header-toggle-left);
   z-index: var(--z-sticky);
   animation: sidebar-toggle-btn-in 0.18s var(--ease-out) 0.12s backwards;
   -webkit-app-region: no-drag;
 }
 .app.macos-desktop .sidebar-toggle-btn {
-  left: 84px;
+  left: var(--header-toggle-left-macos);
   animation: none;
 }
 .app.macos-desktop.fullscreen .sidebar-toggle-btn {
-  left: 16px;
+  left: var(--header-toggle-left);
 }
 .history-nav-btns {
   position: absolute;
-  top: 11px;
-  left: 42px;
+  top: var(--panel-head-inset);
+  left: calc(var(--header-toggle-left) + var(--icon-button-sm) + var(--space-1));
   z-index: var(--z-sticky);
   animation: sidebar-toggle-btn-in 0.18s var(--ease-out) 0.12s backwards;
 }
 .app.macos-desktop .history-nav-btns {
-  left: 110px;
+  left: calc(var(--header-toggle-left-macos) + var(--icon-button-sm) + var(--space-1));
   animation: none;
 }
 .app.macos-desktop.fullscreen .history-nav-btns {
-  left: 42px;
+  left: calc(var(--header-toggle-left) + var(--icon-button-sm) + var(--space-1));
 }
 .new-chat-btn {
   position: absolute;
-  top: 11px;
-  left: 42px;
+  top: var(--panel-head-inset);
+  left: calc(var(--header-toggle-left) + var(--icon-button-sm) + var(--space-1));
   z-index: var(--z-sticky);
   animation: sidebar-toggle-btn-in 0.18s var(--ease-out) 0.12s backwards;
   -webkit-app-region: no-drag;
 }
 .app.macos-desktop .new-chat-btn {
-  left: 110px;
+  left: calc(var(--header-toggle-left-macos) + var(--icon-button-sm) + var(--space-1));
 }
 .app.macos-desktop.fullscreen .new-chat-btn {
-  left: 42px;
+  left: calc(var(--header-toggle-left) + var(--icon-button-sm) + var(--space-1));
 }
 .app.history-nav .new-chat-btn {
-  left: 94px;
+  left: calc(var(--header-toggle-left) + 3 * var(--icon-button-sm) + 2 * var(--space-1));
 }
 .app.history-nav.macos-desktop .new-chat-btn {
-  left: 162px;
+  left: calc(var(--header-toggle-left-macos) + 3 * var(--icon-button-sm) + 2 * var(--space-1));
 }
 .app.history-nav.macos-desktop.fullscreen .new-chat-btn {
-  left: 94px;
+  left: calc(var(--header-toggle-left) + 3 * var(--icon-button-sm) + 2 * var(--space-1));
 }
 @keyframes sidebar-toggle-btn-in {
   from { opacity: 0; }

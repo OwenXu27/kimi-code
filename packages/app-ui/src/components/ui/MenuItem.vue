@@ -71,7 +71,7 @@ const buttonAttrs = computed(() => ({
 .ui-menu-item {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-1-5);
   width: 100%;
   padding: var(--menu-item-padding-block) var(--menu-item-padding-inline);
   border: none;
@@ -79,9 +79,9 @@ const buttonAttrs = computed(() => ({
   background: transparent;
   color: var(--color-text);
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-option-label);
-  line-height: round(calc(var(--text-sm) * var(--leading-tight)), 1px);
+  font-size: var(--text-base);
+  font-weight: var(--weight-regular);
+  line-height: var(--lh-b2);
   text-align: left;
   cursor: pointer;
   transition: background var(--duration-base), color var(--duration-base);
@@ -93,7 +93,7 @@ const buttonAttrs = computed(() => ({
 .ui-menu-item.is-selected:not(:disabled) { background: var(--color-selected); color: var(--color-text); }
 .ui-menu-item.is-danger { color: var(--color-danger); }
 .ui-menu-item.is-danger:hover:not(:disabled) { background: var(--color-hover); }
-.ui-menu-item :deep(svg) { display: block; width: 16px; height: 16px; flex: none; color: var(--color-text-faint); transition: color var(--duration-base); }
+.ui-menu-item :deep(svg) { display: block; width: var(--p-ic-menu); height: var(--p-ic-menu); flex: none; color: currentColor; transition: color var(--duration-base); }
 .ui-menu-item:hover:not(:disabled):not(.is-active):not(.is-danger) :deep(svg) { color: var(--color-text-strong); }
 .ui-menu-item.is-active :deep(svg) { color: var(--color-text); }
 .ui-menu-item.is-danger :deep(svg) { color: var(--color-danger); }
@@ -122,5 +122,5 @@ const buttonAttrs = computed(() => ({
   padding-inline-end: var(--space-1);
 }
 .ui-menu-item__action:empty { display: none; }
-.ui-menu-sep { height: 1px; margin: 4px 0; background: var(--color-line); }
+.ui-menu-sep { height: var(--p-hairline); margin: 4px 0; background: var(--color-line); }
 </style>

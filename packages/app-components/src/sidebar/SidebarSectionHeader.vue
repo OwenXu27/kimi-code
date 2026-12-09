@@ -1,7 +1,10 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import { Icon } from '@moonshot-ai/app-ui';
+import TruncationTip from './TruncationTip.vue';
+import { isTextTruncated, useTruncationTip } from './useTruncationTip';
 
-defineProps<{
+const props = defineProps<{
   title: string;
   collapsed: boolean;
   toggleLabel: string;
@@ -16,26 +19,46 @@ defineProps<{
 const emit = defineEmits<{
   toggle: [];
 }>();
+
+const titleRef = ref<HTMLElement | null>(null);
+const { tip, schedule, hide } = useTruncationTip();
+
+function onHeadingEnter(event: MouseEvent): void {
+  const heading = event.currentTarget as HTMLElement;
+  schedule(heading.closest<HTMLElement>('.sb-sec-label') ?? heading, props.title, () => titleRef.value !== null && isTextTruncated(titleRef.value));
+}
+
+function onHeadingClick(): void {
+  hide();
+  emit('toggle');
+}
 </script>
 
 <template>
   <div class="sb-sec-label" :class="labelClass">
-    <div class="sb-sec-heading" :class="headingClass" @click.stop="emit('toggle')">
-      <span class="sb-sec-title" :class="titleClass">{{ title }}</span>
+    <div
+      class="sb-sec-heading"
+      :class="headingClass"
+      @click.stop="onHeadingClick"
+      @mouseenter="onHeadingEnter"
+      @mouseleave="hide"
+    >
+      <span ref="titleRef" class="sb-sec-title" :class="titleClass">{{ title }}</span>
       <button
         type="button"
         class="sb-sec-fold"
         :class="[toggleClass, collapsed && ['sb-sec-fold--on', collapsedToggleClass]]"
         :aria-expanded="!collapsed"
         :aria-label="toggleLabel"
-        @click.stop="emit('toggle')"
+        @click.stop="onHeadingClick"
       >
-        <Icon name="chevron-down" />
+        <Icon name="chevron-down" size="sm" />
       </button>
     </div>
     <div class="sb-sec-actions" :class="actionsClass">
       <slot name="actions" />
     </div>
+    <TruncationTip :tip="tip" />
   </div>
 </template>
 
@@ -44,11 +67,15 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  padding-inline: var(--space-2) var(--sb-action-inset);
-  padding-block-end: var(--space-1);
-  font: var(--weight-section-label) var(--text-xs) var(--font-ui);
+  min-height: var(--icon-button-sm);
+  padding-inline: var(--space-2) var(--space-1);
+  padding-block-end: var(--space-05);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--lh-c1);
   text-transform: uppercase;
-  color: var(--color-text-quaternary);
+  color: var(--color-text-muted);
   user-select: none;
 }
 
@@ -62,7 +89,7 @@ const emit = defineEmits<{
 }
 
 .sb-sec-heading:hover {
-  color: var(--color-text-muted);
+  color: var(--color-text);
 }
 
 .sb-sec-title {
@@ -77,13 +104,13 @@ const emit = defineEmits<{
   display: inline-grid;
   place-items: center;
   flex: none;
-  inline-size: 16px;
-  block-size: 16px;
+  inline-size: var(--p-ic-sm);
+  block-size: var(--p-ic-sm);
   padding: 0;
   border: 0;
   border-radius: var(--radius-xs);
   background: none;
-  color: inherit;
+  color: var(--color-text-faint);
   cursor: pointer;
   opacity: 0;
   transition:
@@ -97,9 +124,7 @@ const emit = defineEmits<{
   opacity: 1;
 }
 
-.sb-sec-fold:hover {
-  color: var(--color-text-muted);
-}
+
 
 .sb-sec-fold:focus-visible {
   outline: none;
@@ -107,8 +132,6 @@ const emit = defineEmits<{
 }
 
 .sb-sec-fold svg {
-  inline-size: 12px;
-  block-size: 12px;
   transition: transform var(--duration-base) var(--ease-out);
 }
 
@@ -120,8 +143,18 @@ const emit = defineEmits<{
   margin-inline-start: auto;
   display: flex;
   align-items: center;
-  gap: var(--space-05);
+  gap: 0;
   flex: none;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.sb-sec-label:hover .sb-sec-actions,
+.sb-sec-label:focus-within .sb-sec-actions,
+.sb-sec-actions:has(.open, [aria-expanded='true']) {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

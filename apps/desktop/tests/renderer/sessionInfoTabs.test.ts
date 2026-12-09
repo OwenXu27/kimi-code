@@ -5,7 +5,6 @@ import { createKimiI18n } from '@moonshot-ai/app-i18n';
 import type { PanelTab } from '@moonshot-ai/app-client/composables';
 
 import SessionInfoTabs from '../../src/renderer/components/chat/SessionInfoTabs.vue';
-import type { PanelLauncherItem } from '../../src/renderer/lib/panelLauncher';
 
 let app: App | undefined;
 let host: HTMLDivElement | undefined;
@@ -37,7 +36,7 @@ function mount(props: Record<string, unknown>): HTMLDivElement {
 describe('SessionInfoTabs', () => {
   it('preserves tab order, limits the list to five and opens the right panel for overflow', async () => {
     const showTabs = vi.fn();
-    const el = mount({ tabs: tabs(7), available: [], onShowTabs: showTabs });
+    const el = mount({ tabs: tabs(7), onShowTabs: showTabs });
     await nextTick();
 
     expect(el.textContent).toContain('已打开标签页');
@@ -56,27 +55,20 @@ describe('SessionInfoTabs', () => {
     expect(el.textContent).not.toContain('File 6.vue');
   });
 
-  it('omits overflow controls at five tabs and emits available tab actions', async () => {
-    const open = vi.fn();
-    const available: PanelLauncherItem[] = [
-      { type: 'diff', icon: 'file-diff', label: '改动', keys: [], disabled: false },
-      { type: 'browser', icon: 'browser', label: '浏览器', keys: [], disabled: false },
-      { type: 'term', icon: 'terminal', label: '终端', keys: [], disabled: true },
-      { type: 'inspector', icon: 'inspector', label: '调试面板', keys: [], disabled: false },
-    ];
-    const el = mount({ tabs: tabs(5), available, onOpen: open });
+  it('omits overflow controls at five tabs and renders only the opened-tabs section', async () => {
+    const el = mount({ tabs: tabs(5) });
     await nextTick();
 
     expect(el.querySelector('.sit-count')).toBeNull();
     expect(el.querySelector('.sit-more')).toBeNull();
-    expect(el.textContent).toContain('可打开');
-    expect(el.textContent).not.toContain('改动');
-    expect(el.textContent).not.toContain('调试面板');
-    const buttons = el.querySelectorAll<HTMLButtonElement>('.sit-available');
-    expect(buttons).toHaveLength(2);
-    expect(buttons[1]!.disabled).toBe(true);
-    buttons[0]!.click();
-    buttons[1]!.click();
-    expect(open).toHaveBeenCalledExactlyOnceWith('browser');
+    expect(el.textContent).not.toContain('可打开');
+    expect(el.querySelectorAll('.sit-available')).toHaveLength(0);
+    expect(el.querySelectorAll('.sit-section')).toHaveLength(1);
+  });
+
+  it('renders nothing when no tabs are open', async () => {
+    const el = mount({ tabs: [] });
+    await nextTick();
+    expect(el.querySelector('.sit-section')).toBeNull();
   });
 });

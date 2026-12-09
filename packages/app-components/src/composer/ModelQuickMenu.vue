@@ -783,9 +783,9 @@ defineExpose({
 
 <style scoped>
 .mqm {
-  --mqm-row-height: calc(28px + var(--ui-shift) * 2);
-  --mqm-two-line-row-height: calc(46px + var(--ui-shift) * 4);
-  --mqm-label-height: calc(24px + var(--ui-shift) * 2);
+  --mqm-row-height: calc(var(--lh-b2) + var(--menu-item-padding-block) * 2);
+  --mqm-two-line-row-height: calc(var(--lh-b2) + var(--lh-c1) + var(--menu-item-padding-block) * 2);
+  --mqm-label-height: calc(var(--lh-c1) + var(--space-1) + var(--space-05));
   position: relative;
   display: flex;
   flex-direction: column;
@@ -852,7 +852,8 @@ defineExpose({
   display: flex;
   align-items: center;
   height: var(--mqm-label-height);
-  padding: 0 8px;
+  padding: var(--space-1) var(--menu-item-padding-inline) var(--space-05);
+  line-height: var(--lh-c1);
   box-sizing: border-box;
 }
 .mqm-label-text {
@@ -864,12 +865,12 @@ defineExpose({
 .mqm-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-1-5);
   height: var(--mqm-row-height);
-  padding: 0 8px;
-  border-radius: 8px;
+  padding: 0 var(--menu-item-padding-inline);
+  border-radius: var(--radius-md);
   font-size: var(--text-base);
-  line-height: calc(20px + var(--ui-shift));
+  line-height: var(--lh-b2);
   white-space: nowrap;
   cursor: pointer;
   box-sizing: border-box;
@@ -878,8 +879,8 @@ defineExpose({
 .mqm-row--two-line {
   align-items: flex-start;
   height: var(--mqm-two-line-row-height);
-  padding-top: calc(4px + var(--ui-shift));
-  padding-bottom: calc(4px + var(--ui-shift));
+  padding-top: var(--menu-item-padding-block);
+  padding-bottom: var(--menu-item-padding-block);
 }
 .mqm-row--two-line .mqm-trailing-icon {
   margin-top: calc((calc(20px + var(--ui-shift)) - var(--p-ic-sm)) / 2);
@@ -891,7 +892,7 @@ defineExpose({
   flex-direction: column;
 }
 .mqm-row.is-active {
-  background: var(--color-hover);
+  background: var(--color-fill-1);
 }
 .mqm-row.is-disabled {
   cursor: default;
@@ -957,9 +958,9 @@ defineExpose({
   display: flex;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-1-5);
   height: var(--mqm-row-height);
-  padding: 0 8px;
+  padding: 0 var(--menu-item-padding-inline);
   box-sizing: border-box;
   font-size: var(--text-base);
   line-height: calc(20px + var(--ui-shift));
@@ -976,7 +977,9 @@ defineExpose({
   outline: none;
   background: transparent;
   color: var(--color-text);
-  font: inherit;
+  font-family: inherit;
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
 }
 .mqm-search__input::placeholder {
   color: var(--color-text-faint);

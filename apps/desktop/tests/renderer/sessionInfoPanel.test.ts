@@ -28,6 +28,7 @@ import chatHeaderSource from '../../src/renderer/components/chat/ChatHeader.vue?
 import chatPaneSource from '../../../../packages/app-components/src/chat/ChatPane.vue?raw';
 import turnFoldSource from '../../../../packages/app-components/src/chat/TurnFold.vue?raw';
 import pullRequestStateSource from '../../../../packages/app-components/src/worktree/SessionPullRequestState.vue?raw';
+import sessionInfoPopoverSource from '../../../../packages/app-components/src/worktree/SessionInfoPopover.vue?raw';
 
 const sessionInfoHeadingSource = readFileSync(
   resolve(__dirname, '../../src/renderer/components/chat/session-info-heading.css'),
@@ -54,9 +55,12 @@ const sessionState = vi.hoisted(() => ({
   workspaceIdForSession: (session: { workspaceId?: string }) => session.workspaceId ?? '',
 }));
 
+const config = vi.hoisted(() => ({ homeDir: '' }));
+
 vi.mock('@moonshot-ai/app-client/stores', () => ({
   sessionsStore: () => sessionState,
   workspacesStore: () => sessionState,
+  configStore: () => config,
 }));
 
 vi.mock('@moonshot-ai/app-client/composables', async (importOriginal) => ({
@@ -80,6 +84,7 @@ beforeEach(() => {
   sessionState.sessions = [];
   sessionState.fsHome = null;
   store.unobserveContext.mockReset();
+  config.homeDir = '';
   useContextInspector().setContextInspectorEnabled(false);
 });
 
@@ -200,6 +205,7 @@ describe('SessionInfoFolder', () => {
     expect(host.textContent).toContain('PR #1287');
     expect(host.textContent).not.toContain('未推送');
     expect(host.querySelector('.sif-created')).toBeNull();
+    expect(host.querySelector('.sif-path')?.textContent).toBe('/repo/a');
 
     host.querySelector<HTMLButtonElement>('.sif-diff-button')!.click();
     expect(openDiff).toHaveBeenCalledExactlyOnceWith('/repo/a');
@@ -353,18 +359,21 @@ describe('SessionInfoFolder', () => {
     expect(host!.querySelector('.sif-diff-button')).not.toBeNull();
     expect(host!.querySelector('.sif-pr')).not.toBeNull();
     expect(host!.querySelector('.sif-created')).toBeNull();
+    expect(host!.querySelector('.sif-path')?.textContent).toBe('/repo/b');
     heading.click();
     await nextTick();
     expect(heading.getAttribute('aria-expanded')).toBe('false');
     expect(host!.querySelector('.sif-body')).toBeNull();
   });
 
-  it('shows skeleton rows and a loading status without fabricating Git data', async () => {
+  it('shows the path immediately and tertiary placeholders while Git is loading', async () => {
     mount(SessionInfoFolder, { row: { ...readyRow(), state: { status: 'loading' } } });
     await nextTick();
 
-    expect(host!.querySelectorAll('.sif-loading .ui-skeleton')).toHaveLength(3);
-    expect(host!.querySelector('.sif-loading')?.textContent).toBe('加载中');
+    expect(host!.querySelector('.sif-path')?.textContent).toBe('/repo/a');
+    expect([...host!.querySelectorAll('.sif-placeholder')].map(node => node.textContent)).toEqual(['-', '-']);
+    expect(host!.querySelector('[role="status"]')?.getAttribute('aria-label')).toBe('加载中');
+    expect(host!.querySelector('.ui-skeleton')).toBeNull();
     expect(host!.querySelector('.sif-branch')).toBeNull();
     expect(host!.querySelector('.sif-diff-button')).toBeNull();
     expect(host!.querySelector('.sif-pr')).toBeNull();
@@ -391,6 +400,54 @@ describe('SessionInfoFolder', () => {
   it('keeps the PR placeholder until the pull request has been read', async () => {
     await mountFolder({ row: { ...readyRow({ pullRequest: null }), pullRequestLoading: true } });
     expect(host!.querySelector('.sif-pr-pending')).not.toBeNull();
+  });
+
+  it('keeps the path placeholder style tertiary', () => {
+    const placeholderStyle = sessionInfoFolderSource.match(/\.sif-placeholder\s*\{([^}]*)\}/)?.[1];
+    expect(placeholderStyle).toContain('color: var(--color-text-faint)');
+  });
+
+  it('abbreviates the home directory in the path row', async () => {
+    config.homeDir = '/Users/me';
+    mount(SessionInfoFolder, { row: { ...readyRow(), path: '/Users/me/code/kimi' } });
+    await nextTick();
+    expect(host!.querySelector('.sif-path')?.textContent).toBe('~/code/kimi');
+    const pathStyle = sessionInfoFolderSource.match(/\.sif-path\s*\{([^}]*)\}/)?.[1];
+    expect(pathStyle).toContain('font-family: var(--font-mono)');
+  });
+
+  it('does not abbreviate sibling directories that share the home prefix', async () => {
+    config.homeDir = '/Users/me';
+    mount(SessionInfoFolder, { row: { ...readyRow(), path: '/Users/meow/code' } });
+    await nextTick();
+    expect(host!.querySelector('.sif-path')?.textContent).toBe('/Users/meow/code');
+  });
+
+  it('uses the app tooltip for the folder name only when it is truncated', async () => {
+    const callbacks: ResizeObserverCallback[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(next: ResizeObserverCallback) { callbacks.push(next) }
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    });
+    try {
+      mount(SessionInfoFolder, { row: readyRow() });
+      await nextTick();
+      const name = host!.querySelector<HTMLElement>('.sif-name')!;
+      expect(name.getAttribute('title')).toBeNull();
+      expect(host!.querySelector('.sif-heading .ui-tip')).toBeNull();
+
+      Object.defineProperties(name, {
+        scrollWidth: { value: 240, configurable: true },
+        clientWidth: { value: 100, configurable: true },
+      });
+      callbacks.forEach(callback => callback([], {} as ResizeObserver));
+      await nextTick();
+      expect(host!.querySelector('.sif-heading .ui-tip')).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it.each([
@@ -525,7 +582,6 @@ describe('SessionInfoPanel', () => {
 
   it('renders tab shortcuts below folders and forwards their actions', async () => {
     const activate = vi.fn();
-    const open = vi.fn();
     const showTabs = vi.fn();
     store.rows.mockReturnValue([readyRow()]);
     store.foldersForSession.mockReturnValue([{ path: '/repo/a', primary: true }]);
@@ -533,23 +589,20 @@ describe('SessionInfoPanel', () => {
       sessionId: 's1',
       mode: 'sidebar',
       tabs: Array.from({ length: 7 }, (_, index) => ({ id: `tab-${index + 1}`, type: 'diff', title: '改动' })),
-      available: [{ type: 'term', icon: 'terminal', label: '终端', keys: [], disabled: false }],
       onActivate: activate,
-      onOpen: open,
       onShowTabs: showTabs,
     });
     await nextTick();
 
     expect(el.querySelector('.si-folders + .sit')).not.toBeNull();
     el.querySelector<HTMLButtonElement>('.sit-opened')!.click();
-    el.querySelector<HTMLButtonElement>('.sit-available')!.click();
+    expect(el.querySelector('.sit-available')).toBeNull();
     el.querySelector<HTMLButtonElement>('.sit-more')!.click();
     expect(activate).toHaveBeenCalledExactlyOnceWith('tab-1');
-    expect(open).toHaveBeenCalledExactlyOnceWith('term');
     expect(showTabs).toHaveBeenCalledOnce();
   });
 
-  it.each([1, 2])('shows %s non-git folder(s) with their name and state', async (count) => {
+  it.each([1, 2])('shows %s non-git folder(s) with name, path and the non-git note', async (count) => {
     const rows = Array.from({ length: count }, (_, index) => ({
       ...readyRow(),
       path: `/repo/${index}`,
@@ -562,34 +615,48 @@ describe('SessionInfoPanel', () => {
       sessionId: 's1',
       mode: 'sidebar',
       tabs: [{ id: 'tab-1', type: 'file', title: 'File 1.vue' }],
-      available: [{ type: 'term', icon: 'terminal', label: '终端', keys: [], disabled: false }],
     });
     await nextTick();
 
     expect(el.querySelectorAll('[data-folder]')).toHaveLength(count);
+    expect(el.querySelector('[data-folder="/repo/0"] .sif-path')?.textContent).toBe('/repo/0');
     expect(el.querySelector('[data-folder="/repo/0"]')?.textContent).toContain('非 Git 目录');
     expect(el.querySelector('.sit-opened')?.textContent).toBe('File 1.vue');
-    expect(el.querySelector('.sit-available')?.textContent).toBe('终端');
+    expect(el.querySelector('.sit-available')).toBeNull();
   });
 
-  it('shows the loading skeleton after a short delay', async () => {
-    vi.useFakeTimers();
-    try {
-      store.rows.mockReturnValue([{ ...readyRow(), state: { status: 'loading' as const } }]);
-      store.foldersForSession.mockReturnValue([{ path: '/repo/a', primary: true }]);
-      const el = mount(SessionInfoPanel, { sessionId: 's1', mode: 'sidebar' });
-      await nextTick();
+  it('renders loading folders immediately without hiding the block', async () => {
+    store.rows.mockReturnValue([{ ...readyRow(), state: { status: 'loading' as const } }]);
+    store.foldersForSession.mockReturnValue([{ path: '/repo/a', primary: true }]);
+    const el = mount(SessionInfoPanel, { sessionId: 's1', mode: 'sidebar' });
+    await nextTick();
 
-      expect(el.querySelector('.si-folders')).toBeNull();
-      await vi.advanceTimersByTimeAsync(149);
-      expect(el.querySelector('.si-folders')).toBeNull();
-      await vi.advanceTimersByTimeAsync(1);
-      await nextTick();
-      expect(el.querySelector('.si-folders')).not.toBeNull();
-      expect(el.querySelectorAll('.sif-loading .ui-skeleton')).toHaveLength(3);
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(el.querySelector('.si-folders')).not.toBeNull();
+    expect(el.querySelector('.sif-path')?.textContent).toBe('/repo/a');
+    expect(el.querySelectorAll('.sif-placeholder')).toHaveLength(2);
+    expect(el.querySelector('.ui-skeleton')).toBeNull();
+    expect(sessionInfoPanelSource).not.toContain('setTimeout');
+  });
+
+  it('draws the folder divider only when something follows the folders', async () => {
+    store.rows.mockReturnValue([readyRow()]);
+    store.foldersForSession.mockReturnValue([{ path: '/repo/a', primary: true }]);
+    const el = mount(SessionInfoPanel, { sessionId: 's1', mode: 'sidebar' });
+    await nextTick();
+
+    expect(el.querySelector('.si-folders')?.classList.contains('divided')).toBe(false);
+    expect(el.querySelector('.sit-section')).toBeNull();
+    expect(sessionInfoPanelSource).toContain('.si-folders.divided::after');
+    app!.unmount();
+    host!.remove();
+
+    const withTabs = mount(SessionInfoPanel, {
+      sessionId: 's1',
+      mode: 'sidebar',
+      tabs: [{ id: 'tab-1', type: 'file', title: 'File 1.vue' }],
+    });
+    await nextTick();
+    expect(withTabs.querySelector('.si-folders')?.classList.contains('divided')).toBe(true);
   });
 
   it('shows every folder and the non-git state when Git and non-git folders are mixed', async () => {
@@ -639,7 +706,7 @@ describe('SessionInfoPanel', () => {
     expect(nameStyle).toContain('font-weight: var(--weight-medium)');
     expect(labelStyle).toContain('color: var(--color-text)');
     expect(labelStyle).toContain('font-size: var(--text-xs)');
-    expect(labelStyle).toContain('font-weight: var(--weight-regular)');
+    expect(labelStyle).toContain('font-weight: var(--weight-medium)');
     expect(moreStyle).toContain('color: var(--color-text-faint)');
   });
 
@@ -674,6 +741,16 @@ describe('SessionInfoPanel', () => {
 
     expect(stateStyle).not.toContain('margin-left: auto');
     expect(pullRequestStateSource).toMatch(/<Badge[^>]*\bsize="sm"/);
+  });
+
+  it('keeps the PR status beside its number as 12 medium bare text', () => {
+    const stateStyle = sessionInfoFolderSource.match(/\.sif-pr-state\s*\{([^}]*)\}/)?.[1];
+
+    expect(stateStyle).not.toContain('margin-left: auto');
+    expect(stateStyle).toContain('font-size: var(--text-xs)');
+    expect(stateStyle).toContain('font-weight: var(--weight-medium)');
+    expect(stateStyle).not.toContain('border');
+    expect(stateStyle).not.toContain('background');
   });
 
   it.each([
@@ -738,19 +815,58 @@ describe('SessionInfoPanel', () => {
     expect(el.querySelector('[data-folder="/project"] .sif-primary')).toBeNull();
   });
 
-  it('leaves only Browser under Open In when the worktree is missing', async () => {
+  it('marks a missing worktree on the path row without an Open In section', async () => {
     sessionState.sessions = [worktreeSession({ missing: true })];
-    const el = await mountPanel([{ ...readyRow(), state: { status: 'missing' } }], {
-      available: [
-        { type: 'browser', icon: 'browser', label: '浏览器', keys: [], disabled: false },
-        { type: 'term', icon: 'terminal', label: '终端', keys: [], disabled: false },
-        { type: 'file', icon: 'folder', label: '文件', keys: [], disabled: false },
-        { type: 'sidechat', icon: 'side-chat', label: '侧边聊天', keys: [], disabled: false },
-      ],
-    });
+    const el = await mountPanel([{ ...readyRow(), state: { status: 'missing' } }]);
 
     expect(el.querySelector('.sif-missing')?.textContent).toBe('工作树目录不存在');
-    expect([...el.querySelectorAll('.sit-available')].map(node => node.textContent)).toEqual(['浏览器']);
+    expect(el.querySelector('[data-folder="/repo/a"]')?.classList.contains('is-missing')).toBe(true);
+    expect(el.querySelector('.sif-path')?.textContent).toBe('/repo/a');
+    expect(el.querySelector('.sit-available')).toBeNull();
+  });
+
+  it('offers the refresh action only on the primary folder, revealed on panel hover', async () => {
+    store.refreshing.mockReturnValue(false);
+    const el = await mountPanel([readyRow(), { ...readyRow(), path: '/repo/b', primary: false }]);
+
+    expect(el.querySelector('[data-folder="/repo/b"] .sif-refresh')).toBeNull();
+    el.querySelector<HTMLButtonElement>('[data-folder="/repo/a"] .sif-refresh')!.click();
+    expect(store.refresh).toHaveBeenCalledExactlyOnceWith('s1');
+    expect(sessionInfoFolderSource).toMatch(/\.sif-refresh\s*\{[^}]*opacity: 0/);
+    expect(sessionInfoPanelSource).toContain('.session-info:hover :deep(.sif-refresh) { opacity: 1; }');
+  });
+
+  it('shows a spinner while refreshing and a warning popover when the refresh failed', async () => {
+    store.refreshing.mockReturnValue(true);
+    let el = await mountPanel([{ ...readyRow(), refreshError: 'timed out' }]);
+    expect(el.querySelector('.sif-refresh-busy')).not.toBeNull();
+    expect(el.querySelector('.sif-refresh-error')).toBeNull();
+    app!.unmount();
+    host!.remove();
+
+    store.refreshing.mockReturnValue(false);
+    el = await mountPanel([{ ...readyRow(), refreshError: 'timed out' }]);
+    expect(el.querySelector('.sif-refresh')).toBeNull();
+    const trigger = el.querySelector<HTMLButtonElement>('.sif-refresh-error')!;
+    expect(trigger.querySelector('svg')).not.toBeNull();
+    expect(el.querySelector('.sif-branch')?.textContent).toBe('feat/session-info');
+    trigger.click();
+    await nextTick();
+    await nextTick();
+    const popover = document.querySelector('[data-session-info-popover]');
+    expect(popover?.textContent).toContain('状态未更新');
+    expect(popover?.textContent).toContain('timed out');
+    popover!.querySelector<HTMLButtonElement>('.sip-retry')!.click();
+    expect(store.refresh).toHaveBeenCalledExactlyOnceWith('s1');
+  });
+
+  it('draws the warning trigger as a bare warning icon with fill hover and open states', () => {
+    const triggerStyle = sessionInfoPopoverSource.match(/\.sip-trigger\s*\{([^}]*)\}/)?.[1];
+    expect(triggerStyle).toContain('background: transparent');
+    expect(triggerStyle).toContain('color: var(--color-warning)');
+    expect(triggerStyle).not.toContain('warning-soft');
+    expect(sessionInfoPopoverSource).toContain('.sip-trigger:hover { background: var(--color-fill-1); }');
+    expect(sessionInfoPopoverSource).toContain('.sip-trigger.open { background: var(--color-fill-2); }');
   });
 
   it('refreshes when a session update marks the worktree missing or restored', async () => {
@@ -905,7 +1021,6 @@ describe('SessionInfoPanel', () => {
     const el = mount(SessionInfoPanel, {
       sessionId: 's1',
       mode: 'sidebar',
-      available: [{ type: 'term', icon: 'terminal', label: '终端', keys: [], disabled: false }],
     });
     await nextTick();
 

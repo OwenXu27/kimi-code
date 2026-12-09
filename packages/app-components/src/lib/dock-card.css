@@ -5,7 +5,7 @@
   margin: var(--space-2) 0;
   background: var(--color-surface-raised);
   border: var(--p-hairline) solid var(--color-line);
-  border-radius: var(--radius-2xl);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-input);
   overflow: hidden auto;
   animation: kimi-card-in var(--duration-base) var(--ease-out);

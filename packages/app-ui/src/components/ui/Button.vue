@@ -5,8 +5,8 @@ import Icon from './Icon.vue';
 import Spinner from './Spinner.vue';
 
 const props = withDefaults(defineProps<{
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text';
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'text';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | '26' | '32';
   disabled?: boolean;
   loading?: boolean;
   type?: 'button' | 'submit' | 'reset';
@@ -95,7 +95,14 @@ const capParts = computed<CapPart[]>(() =>
 .ui-button--md { height: 36px; padding: 0 var(--space-4); font-size: var(--text-base); }
 .ui-button--lg { height: 42px; padding: 0 var(--space-5); font-size: 15px; border-radius: var(--radius-lg); }
 
+.ui-button--26 { height: 26px; min-width: 52px; padding: 0 var(--space-2); gap: var(--space-1); font-size: var(--text-xs); border-radius: var(--radius-md); }
+.ui-button--32 { height: 32px; min-width: 62px; padding: 0 10px; gap: var(--space-1); font-size: var(--text-base); border-radius: 10px; }
+
 .ui-button__content { display: inline-flex; align-items: center; gap: var(--space-2); }
+.ui-button--26 .ui-button__content,
+.ui-button--32 .ui-button__content { gap: var(--space-1); }
+.ui-button--26 .ui-button__content :deep(svg) { width: 16px; height: 16px; }
+.ui-button--26 .ui-button__content > :deep(svg:first-child) { margin-left: -2px; }
 
 .ui-button__content :deep(svg) { flex: none; }
 .ui-button__content :deep(svg:not([width])) { width: 1em; height: 1em; }
@@ -121,6 +128,27 @@ const capParts = computed<CapPart[]>(() =>
   box-shadow: var(--shadow-xs);
 }
 .ui-button--secondary:not(:disabled):hover { border-color: var(--color-line-strong); background: var(--color-hover); }
+
+.ui-button--26.ui-button--primary,
+.ui-button--32.ui-button--primary { box-shadow: none; }
+.ui-button--26.ui-button--secondary,
+.ui-button--32.ui-button--secondary {
+  background: var(--color-fill-1);
+  border-color: transparent;
+  box-shadow: none;
+}
+.ui-button--26.ui-button--secondary:not(:disabled):hover,
+.ui-button--32.ui-button--secondary:not(:disabled):hover {
+  background: var(--color-fill-2);
+  border-color: transparent;
+}
+
+.ui-button--outline {
+  background: transparent;
+  color: var(--color-text);
+  border-color: var(--color-line);
+}
+.ui-button--outline:not(:disabled):hover { background: var(--color-fill-1); }
 
 .ui-button--ghost {
   background: transparent;

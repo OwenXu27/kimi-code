@@ -103,7 +103,7 @@ describe('SessionRow re-render isolation', () => {
     expect(dragged[0][1]).toBe(event);
   });
 
-  it('marks rows that show a status badge with a class instead of relying on :has()', () => {
+  it('shows a single status dot instead of a badge for rows awaiting approval', () => {
     app = createApp({
       render: () =>
         h('div', [
@@ -116,8 +116,9 @@ describe('SessionRow re-render isolation', () => {
 
     const rows = host.querySelectorAll('.se');
     expect(rows).toHaveLength(2);
-    expect(rows[0].classList.contains('has-badge')).toBe(false);
-    expect(rows[1].querySelector('.ui-badge')).not.toBeNull();
-    expect(rows[1].classList.contains('has-badge')).toBe(true);
+    expect(rows[0].querySelector('.st')).toBeNull();
+    expect(rows[1].querySelector('.ui-badge')).toBeNull();
+    expect(rows[1].querySelector('.st')?.getAttribute('data-status')).toBe('awaiting-approval');
+    expect(rows[1].querySelector('.st-dot--awaiting')).not.toBeNull();
   });
 });

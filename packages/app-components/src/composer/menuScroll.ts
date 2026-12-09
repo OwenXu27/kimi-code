@@ -29,7 +29,7 @@ export function useComposerMenuScroll(options: ComposerMenuScrollOptions) {
   const canScrollDown = ref(false);
   const thumb = ref<OverlayScrollbarThumb | null>(null);
   const scrollMaxHeight = ref('');
-  const showHints = computed(() => options.layout() === 'popup' && options.items().length > 0);
+  const showHints = computed(() => options.layout() === 'popup');
   let resizeObserver: ResizeObserver | null = null;
   let activeThumbCleanup: (() => void) | null = null;
 

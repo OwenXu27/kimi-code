@@ -104,7 +104,7 @@ const directories = computed<HoverDirectory[]>(() => {
         <span class="shc-name">{{ directory.name }}</span>
         <span v-if="directory.primary" class="shc-role">{{ t('worktreeSession.mainDirectory') }}</span>
       </div>
-      <div class="shc-path" :class="{ missing: directory.missing }">{{ directory.displayPath }}</div>
+      <div v-if="!directory.missing" class="shc-path">{{ directory.displayPath }}</div>
       <div v-if="directory.missing" class="shc-line shc-missing">
         <SessionWorktreeIcon v-if="directory.worktree" size="sm" />
         <Icon v-else name="alert-triangle" size="sm" />
@@ -143,8 +143,7 @@ const directories = computed<HoverDirectory[]>(() => {
 .session-hover-card.ui-menu {
   display: block;
   box-sizing: border-box;
-  width: max-content;
-  min-width: 240px;
+  width: 280px;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--space-3) var(--space-4);
@@ -153,7 +152,7 @@ const directories = computed<HoverDirectory[]>(() => {
   user-select: none;
 }
 .shc-title {
-  line-height: var(--leading-tight);
+  line-height: var(--lh-b2);
 }
 .shc-directory { display: grid; gap: var(--space-1); min-width: 0; margin-top: var(--space-3); }
 .shc-line {
@@ -161,26 +160,44 @@ const directories = computed<HoverDirectory[]>(() => {
   min-height: 20px;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1-5);
   color: var(--color-text-muted);
   font-size: var(--text-xs);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-c1);
 }
 .shc-line > .kw-icon,
 .shc-line > .swi { flex: none; color: var(--color-text-faint); }
-.shc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text); font-size: var(--text-sm); font-weight: var(--weight-medium); }
-.shc-role { flex: none; color: var(--color-text-faint); }
+.shc-heading {
+  align-items: flex-start;
+  line-height: var(--lh-b2);
+}
+.shc-heading > .kw-icon { margin-top: calc((var(--lh-b2) - var(--p-ic-sm)) / 2); }
+.shc-name { min-width: 0; max-width: 170px; overflow-wrap: anywhere; white-space: normal; color: var(--color-text); font-size: var(--text-sm); font-weight: var(--weight-medium); }
+.shc-role {
+  flex: none;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  background: var(--color-fill-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  line-height: var(--lh-c1);
+  white-space: nowrap;
+  box-sizing: border-box;
+}
 .shc-path {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  padding-left: calc(var(--p-ic-sm) + var(--space-1-5));
+  overflow-wrap: anywhere;
+  white-space: normal;
   color: var(--color-text-faint);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-c1);
 }
-.shc-path.missing { text-decoration: line-through; }
 .shc-missing,
 .shc-missing > .kw-icon,
 .shc-missing > .swi { color: var(--color-warning); }
@@ -189,5 +206,5 @@ const directories = computed<HoverDirectory[]>(() => {
 .shc-pr { width: max-content; max-width: 100%; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .shc-pr:hover .shc-pr-number { color: var(--color-accent); }
 .shc-pr:focus-visible { outline: none; box-shadow: var(--p-focus-ring); }
-.shc-pr-number { font-family: var(--font-ui); }
+.shc-pr-number { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-ui); }
 </style>

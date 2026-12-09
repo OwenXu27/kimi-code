@@ -242,7 +242,7 @@ const addMenuRef = ref<InstanceType<typeof Menu> | null>(null);
 
 const addOverlayMenu = registerBrowserOverlayMenu({
   id: 'panel-tabs.add',
-  width: 220,
+  width: 200,
   placement: 'bottom-end',
 
   offset: 4,
@@ -593,7 +593,7 @@ const addMenuItems = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--space-05);
-  padding: 0 var(--space-4) 0 var(--space-2);
+  padding: 0 var(--panel-head-inset) 0 var(--space-2);
   border-bottom: var(--p-hairline) solid var(--color-line);
 }
 .panel-tab-bar.is-drop-target {
@@ -626,18 +626,18 @@ const addMenuItems = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--space-1-5);
-  height: var(--panel-tab-h);
+  height: var(--space-8);
   padding: 0 var(--space-1-5) 0 var(--panel-tab-pad-x);
   max-width: var(--panel-tab-max-w);
   min-width: 0;
   flex: none;
   border-radius: var(--radius-md);
-  background: var(--color-hover);
+  background: transparent;
   color: var(--color-text-muted);
   transition: background var(--duration-fast) var(--ease-out);
 }
 .ptb-tab:hover {
-  background: var(--color-selected);
+  background: var(--color-fill-1);
   color: var(--color-text);
 }
 .ptb-tab.is-entering {
@@ -648,7 +648,7 @@ const addMenuItems = computed(() =>
   to { opacity: 1; transform: none; }
 }
 .ptb-tab.on {
-  background: var(--panel-tab-selected-bg);
+  background: var(--color-fill-2);
   color: var(--color-text);
 }
 .ptb-tab.awaiting-permission::before {
@@ -687,7 +687,8 @@ const addMenuItems = computed(() =>
   background: none;
   color: inherit;
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
   white-space: nowrap;
   user-select: none;
   cursor: pointer;
@@ -717,7 +718,7 @@ const addMenuItems = computed(() =>
   position: absolute;
   top: 50%;
   width: var(--space-05);
-  height: var(--panel-tab-h);
+  height: var(--space-8);
   border-radius: var(--radius-full);
   background: var(--color-text-muted);
   transform: translate(-50%, -50%);
@@ -767,12 +768,13 @@ const addMenuItems = computed(() =>
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-05);
+  gap: var(--space-1);
   padding-left: var(--space-1);
 }
 .panel-add-menu {
+  width: 200px;
   position: absolute;
-  top: calc(var(--panel-head-h) - var(--space-1-5));
+  top: calc(var(--panel-head-h) - var(--panel-head-inset) + var(--space-1));
   right: var(--space-4);
   z-index: var(--z-dropdown);
 }

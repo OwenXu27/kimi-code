@@ -57,7 +57,7 @@ defineExpose({ el });
 .ui-icon-button:hover:not(:disabled) { background: var(--color-hover); color: var(--color-text); }
 .ui-icon-button--danger:hover:not(:disabled) { background: var(--color-danger-soft); color: var(--color-danger); }
 .ui-icon-button.is-pressed { background: var(--color-selected); color: var(--color-text); }
-.ui-icon-button.is-pressed:hover:not(:disabled) { background: var(--color-selected-hover); }
+.ui-icon-button.is-pressed:hover:not(:disabled) { background: var(--color-selected); }
 .ui-icon-button:focus-visible { outline: none; box-shadow: var(--p-focus-ring); }
 .ui-icon-button:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -68,6 +68,6 @@ defineExpose({ el });
 
 .ui-icon-button :deep(svg) { width: var(--p-ic-md); height: var(--p-ic-md); }
 .ui-icon-button--xs :deep(svg) { width: var(--p-ic-sm); height: var(--p-ic-sm); }
-.ui-icon-button--sm :deep(svg) { width: var(--p-ic-md); height: var(--p-ic-md); }
+.ui-icon-button--sm :deep(svg) { width: 18px; height: 18px; }
 .ui-icon-button--lg :deep(svg) { width: var(--p-ic-lg); height: var(--p-ic-lg); }
 </style>

@@ -4,14 +4,15 @@ import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue';
 import { registerBrowserOverlayMenu } from '../../lib/browserOverlayMenu';
 import type { BrowserOverlayMenuItem } from '../../../shared/browser-overlay';
 import { useI18n } from 'vue-i18n';
-import { copyTextToClipboard, sessionLink } from '@moonshot-ai/app-core/lib';
+import { copyTextToClipboard, nativePath, sessionLink } from '@moonshot-ai/app-core/lib';
 import { useSidebarTabs } from '@moonshot-ai/app-core/composables';
 import { isMacosDesktop, sessionLinksSupported } from '@moonshot-ai/app-core/lib';
 import { OpenInMenu } from '@moonshot-ai/app-components';
 import { track } from '@moonshot-ai/app-client/contracts';
 import { useKimiWebClient } from '@moonshot-ai/app-client/client';
-import { sessionViewsStore, workspacesStore } from '@moonshot-ai/app-client/stores';
-import { Icon, IconButton, Menu, MenuItem, Tooltip, useImeComposition } from '@moonshot-ai/app-ui';
+import { hostsStore, sessionViewsStore, workspacesStore } from '@moonshot-ai/app-client/stores';
+import { Icon, IconButton, Menu, MenuItem, useImeComposition } from '@moonshot-ai/app-ui';
+import TitleHoverCard from './TitleHoverCard.vue';
 import ViewToggles from './ViewToggles.vue';
 
 const { t } = useI18n();
@@ -38,7 +39,6 @@ const emit = defineEmits<{
 }>();
 
 const sessionId = computed(() => client.activeSessionId.value);
-const workspaceName = computed(() => client.visibleWorkspace.value?.name);
 const panelRoot = computed(() => workspacesStore().activePanelRoot);
 const sessionTitle = computed(() => sessionViews.activeSessionTitle);
 const archived = client.activeSessionArchived;
@@ -66,7 +66,7 @@ function copyItem(action: CopyAction, idleLabel: string, idleIcon: string): { la
 
 let menuContext = randomUUID();
 const nativeMenu = registerBrowserOverlayMenu({
-  id: `session.header.${randomUUID()}`, autoWidth: true, placement: 'bottom-start',
+  id: `session.header.${randomUUID()}`, width: 240, placement: 'bottom-start',
   items: (): BrowserOverlayMenuItem[] => {
     const items: BrowserOverlayMenuItem[] = [
     ...(sessionId.value ? [
@@ -106,7 +106,7 @@ watch(nativeMenu.open, value => {
   menuOpen.value = value;
   if (!value) resetCopyFeedback();
 });
-watch([sessionId, panelRoot], () => { menuContext = randomUUID(); closeMenu(); }, { flush: 'sync' });
+watch([sessionId, panelRoot], () => { menuContext = randomUUID(); closeMenu(); closeTitleCard(); }, { flush: 'sync' });
 
 function onDocClick(e: MouseEvent): void {
   const target = e.target as Node;
@@ -116,6 +116,59 @@ function onDocClick(e: MouseEvent): void {
 
 function onResize(): void {
   closeMenu();
+}
+
+const TITLE_CARD_OPEN_DELAY_MS = 500;
+const TITLE_CARD_CLOSE_DELAY_MS = 140;
+const TITLE_CARD_GAP = 4;
+const headerRef = ref<HTMLElement | null>(null);
+const titleRef = ref<HTMLElement | null>(null);
+const titleCardStyle = ref<Record<string, string> | null>(null);
+const titleCardPath = computed(() => (panelRoot.value ? nativePath(panelRoot.value) : undefined));
+const titleCardLocation = computed(() => {
+  const hostId = client.visibleWorkspace.value?.hostId;
+  return hostId === undefined ? t('workspace.dialog.localDevice') : hostsStore().hostLabel(hostId, t);
+});
+let titleCardOpenTimer: ReturnType<typeof setTimeout> | undefined;
+let titleCardCloseTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearTitleCardTimers(): void {
+  clearTimeout(titleCardOpenTimer);
+  clearTimeout(titleCardCloseTimer);
+  titleCardOpenTimer = undefined;
+  titleCardCloseTimer = undefined;
+}
+
+function scheduleTitleCardOpen(): void {
+  clearTitleCardTimers();
+  if (titleCardStyle.value !== null) return;
+  titleCardOpenTimer = setTimeout(() => {
+    titleCardOpenTimer = undefined;
+    const title = titleRef.value?.getBoundingClientRect();
+    const header = headerRef.value?.getBoundingClientRect();
+    if (!title || !header || menuOpen.value || renaming.value) return;
+    titleCardStyle.value = {
+      left: `${Math.round(title.left)}px`,
+      top: `${Math.round(header.bottom + TITLE_CARD_GAP)}px`,
+    };
+  }, TITLE_CARD_OPEN_DELAY_MS);
+}
+
+function cancelTitleCardClose(): void {
+  clearTimeout(titleCardCloseTimer);
+  titleCardCloseTimer = undefined;
+}
+
+function scheduleTitleCardClose(): void {
+  clearTimeout(titleCardOpenTimer);
+  titleCardOpenTimer = undefined;
+  cancelTitleCardClose();
+  titleCardCloseTimer = setTimeout(closeTitleCard, TITLE_CARD_CLOSE_DELAY_MS);
+}
+
+function closeTitleCard(): void {
+  clearTitleCardTimers();
+  titleCardStyle.value = null;
 }
 
 function onMenuKeydown(event: KeyboardEvent): void {
@@ -139,6 +192,7 @@ function unbindDomMenu(): void {
 
 async function toggleMenu(e: Event): Promise<void> {
   e.stopPropagation();
+  closeTitleCard();
   if (nativeMenu.available && kebabRef.value?.el) {
     nativeMenu.toggle(kebabRef.value.el);
     return;
@@ -185,7 +239,10 @@ function closeMenu(): void {
   unbindDomMenu();
 }
 
-onUnmounted(closeMenu);
+onUnmounted(() => {
+  closeMenu();
+  closeTitleCard();
+});
 
 function resetCopyFeedback(): void {
   copyRequest += 1;
@@ -235,6 +292,7 @@ const { handleCompositionStart, handleCompositionEnd, isComposingKeyEvent } = us
 
 async function startRename(): Promise<void> {
   closeMenu();
+  closeTitleCard();
   if (!sessionId.value) return;
   track('session_menu_action', { action: 'rename' });
   renaming.value = true;
@@ -310,11 +368,9 @@ const isDev = import.meta.env.DEV;
 </script>
 
 <template>
-  <header class="chat-header" :class="{ 'macos-desktop': isMacosDesktop }">
+  <header ref="headerRef" class="chat-header" :class="{ 'macos-desktop': isMacosDesktop }">
     <div class="ch-id">
       <span v-if="isDev" class="ch-dev" :title="t('header.devBadge')">DEV</span>
-      <span v-if="workspaceName" class="ch-ws">{{ workspaceName }}</span>
-      <span v-if="workspaceName && sessionTitle" class="ch-sep">/</span>
       <input
         v-if="renaming"
         ref="renameInputRef"
@@ -328,23 +384,39 @@ const isDev = import.meta.env.DEV;
         @blur="commitRename"
         @click.stop
       />
-      <Tooltip v-else-if="sessionTitle" :text="sessionTitle">
-        <span class="ch-ses">{{ sessionTitle }}</span>
-      </Tooltip>
+      <span
+        v-else-if="sessionTitle"
+        ref="titleRef"
+        class="ch-title"
+        @mouseenter="scheduleTitleCardOpen"
+        @mouseleave="scheduleTitleCardClose"
+      >{{ sessionTitle }}</span>
+      <IconButton
+        ref="kebabRef"
+        class="ch-act-more"
+        :class="{ open: menuOpen }"
+        size="sm"
+        :label="t('header.options')"
+        :tooltip="t('header.options')"
+        :aria-expanded="menuOpen"
+        aria-haspopup="menu"
+        @click.stop="toggleMenu($event)"
+      >
+        <Icon name="chevron-down" size="sm" />
+      </IconButton>
     </div>
 
-    <IconButton
-      ref="kebabRef"
-      class="ch-act-more"
-      :class="{ open: menuOpen }"
-      :label="t('header.options')"
-      :tooltip="t('header.options')"
-      :aria-expanded="menuOpen"
-      aria-haspopup="menu"
-      @click.stop="toggleMenu($event)"
-    >
-      <Icon name="dots-horizontal" size="sm" />
-    </IconButton>
+    <Teleport to="body">
+      <TitleHoverCard
+        v-if="titleCardStyle && sessionTitle && !renaming"
+        :title="sessionTitle"
+        :path="titleCardPath"
+        :location="titleCardLocation"
+        :style="titleCardStyle"
+        @mouseenter="cancelTitleCardClose"
+        @mouseleave="scheduleTitleCardClose"
+      />
+    </Teleport>
 
     <Transition name="ui-menu-pop">
       <Menu
@@ -410,26 +482,29 @@ const isDev = import.meta.env.DEV;
 
     <div class="ch-spacer" />
 
-    <!-- Open workspace in editor/terminal; the pill self-hides on an empty
-         service catalog (the no-bridge degradation). -->
-    <OpenInMenu
-      v-if="panelRoot && workspacesStore().isLocalWorkspace && client.activeSessionEnvironment.value !== 'invalid'"
-      :work-dir="panelRoot"
-    />
+    <div class="ch-tools">
+      <!-- Open workspace in editor/terminal; the pill self-hides on an empty
+           service catalog (the no-bridge degradation). -->
+      <OpenInMenu
+        v-if="panelRoot && workspacesStore().isLocalWorkspace && client.activeSessionEnvironment.value !== 'invalid'"
+        :work-dir="panelRoot"
+      />
 
-    <IconButton
-      class="ch-session-info"
-      :class="{ open: sessionInfoEnabled }"
-      :label="sessionInfoTooltip"
-      :tooltip="sessionInfoTooltip"
-      :aria-pressed="sessionInfoEnabled"
-      :disabled="sessionInfoDisabled"
-      @click="emit('toggleSessionInfo')"
-    >
-      <Icon name="session-info" size="sm" />
-    </IconButton>
+      <IconButton
+        class="ch-session-info"
+        :class="{ open: sessionInfoEnabled }"
+        size="sm"
+        :label="sessionInfoTooltip"
+        :tooltip="sessionInfoTooltip"
+        :aria-pressed="sessionInfoEnabled"
+        :disabled="sessionInfoDisabled"
+        @click="emit('toggleSessionInfo')"
+      >
+        <Icon name="session-info" />
+      </IconButton>
 
-    <ViewToggles />
+      <ViewToggles />
+    </div>
 
   </header>
 </template>
@@ -439,9 +514,9 @@ const isDev = import.meta.env.DEV;
   flex: none;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--space-3);
   height: var(--panel-head-h, 48px);
-  padding: 0 16px;
+  padding: 0 var(--panel-head-inset) 0 var(--space-4);
   border-bottom: var(--p-hairline) solid var(--color-line);
   background: var(--color-bg);
   font-family: var(--font-ui);
@@ -453,7 +528,8 @@ const isDev = import.meta.env.DEV;
   -webkit-app-region: drag;
 }
 .chat-header.macos-desktop button,
-.chat-header.macos-desktop input {
+.chat-header.macos-desktop input,
+.chat-header.macos-desktop .ch-title {
   -webkit-app-region: no-drag;
 }
 :global(.app:not(.mobile) .chat-header) {
@@ -471,13 +547,14 @@ const isDev = import.meta.env.DEV;
 :global(.app.fullscreen.sidebar-collapsed.macos-desktop .chat-header) {
   padding-left: var(--header-collapsed-clearance);
 }
-.ch-id { display: flex; align-items: center; gap: 6px; min-width: 0; flex: none; max-width: 46%; }
-.ch-ws { color: var(--color-text-muted); font-size: var(--text-base); font-weight: var(--weight-medium); flex: none; }
-.ch-sep { color: var(--color-text-faint); flex: none; }
-.ch-ses {
+.ch-id { display: flex; align-items: center; gap: var(--space-1); min-width: 0; flex: 0 1 auto; }
+.ch-title {
+  min-width: 0;
+  max-width: 400px;
   color: var(--color-text);
   font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
+  line-height: var(--lh-b2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -486,7 +563,7 @@ const isDev = import.meta.env.DEV;
   flex: 1;
   min-width: 0;
   font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
   color: var(--color-text);
   background: var(--color-bg);
   border: var(--p-hairline) solid var(--color-accent);
@@ -496,20 +573,16 @@ const isDev = import.meta.env.DEV;
   user-select: text;
 }
 
-.chat-header .ch-session-info { width: var(--icon-button-sm); height: var(--icon-button-sm); border-radius: var(--radius-sm); }
-.chat-header .ch-session-info :deep(svg) { width: var(--p-ic-md); height: var(--p-ic-md); }
-.ch-session-info.open { background: var(--color-well); color: var(--color-text); }
 .ch-spacer { flex: 1; min-width: 0; }
+.ch-tools { display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.ch-session-info.open,
+.ch-act-more.open { background: var(--color-fill-2); color: var(--color-text); }
+.chat-header .ch-act-more :deep(svg) { width: var(--p-ic-sm); height: var(--p-ic-sm); }
+.ch-menu { width: 240px; }
 
 @container (max-width: 720px) {
-  .ch-ws,
-  .ch-sep { display: none; }
-  .ch-id { flex: 0 1 auto; max-width: none; }
+  .ch-title { max-width: 240px; }
 }
-
-.chat-header .ch-act-more { width: 24px; height: 24px; border-radius: var(--radius-sm); }
-.chat-header .ch-act-more :deep(svg) { width: 14px; height: 14px; }
-.ch-act-more.open { background: var(--color-well); color: var(--color-text); }
 
 .ch-dev {
   display: inline-flex;

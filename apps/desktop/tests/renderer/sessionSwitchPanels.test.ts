@@ -320,7 +320,7 @@ describe('session switch panel transitions', () => {
     expect(appSource).toContain("'panel-context-switching': panelContextSwitching,");
     expect(appSource).toMatch(/\.app:not\(\.mobile\)\.panel-context-switching :deep\(\.chat-header\)\s*\{\s*transition: padding-left [^;]+;\s*\}/);
     expect(appSource).toMatch(/\.app:not\(\.mobile\)\.panel-context-switching :deep\(\.session-admin \.sa-head\)\s*\{\s*transition: none;\s*\}/);
-    expect(appSource).toMatch(/\.app:not\(\.mobile\) :deep\(\.chat-header\)\s*\{\s*transition: padding-left [^;]+, padding-right var\(--duration-slow\) var\(--ease-in-out\);\s*\}/);
+    expect(appSource).not.toMatch(/:deep\(\.chat-header\)[^{]*\{[^}]*padding-right/);
   });
 
   it('does not evict cached agent panels when browsing more than six turn diffs', async () => {

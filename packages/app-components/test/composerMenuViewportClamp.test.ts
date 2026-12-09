@@ -715,7 +715,7 @@ describe('Composer recent model menu', () => {
 
     const modelPill = host.querySelector<HTMLButtonElement>('.model-pill')!;
     expect(modelPill.querySelector('.mp-name')?.textContent).toBe('GPT-6.1 Sol');
-    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe(' · Max');
+    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe('Max');
 
     modelPill.click();
     await nextTick();
@@ -726,7 +726,7 @@ describe('Composer recent model menu', () => {
     await nextTick();
 
     expect(modelPill.querySelector('.mp-name')?.textContent).toBe('GPT-6 Astra');
-    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe(' · High');
+    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe('High');
     expect(clientState.status!.value?.modelId).toBe('gpt-6.1-sol');
     expect(clientState.selectModel).not.toHaveBeenCalled();
     expect(clientState.setThinking).not.toHaveBeenCalled();
@@ -736,7 +736,7 @@ describe('Composer recent model menu', () => {
     await nextTick();
 
     expect(modelPill.querySelector('.mp-name')?.textContent).toBe('GPT-6 Astra');
-    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe(' · Low');
+    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe('Low');
     expect(clientState.selectModel).not.toHaveBeenCalled();
     expect(clientState.setThinking).not.toHaveBeenCalled();
 
@@ -761,14 +761,14 @@ describe('Composer recent model menu', () => {
     await nextTick();
 
     expect(modelPill.querySelector('.mp-name')?.textContent).toBe('GPT-6 Astra');
-    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe(' · Low');
+    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe('Low');
 
     nativeMenu.closeMenu('escape');
     await nextTick();
     await nextTick();
 
     expect(modelPill.querySelector('.mp-name')?.textContent).toBe('GPT-6.1 Sol');
-    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe(' · Max');
+    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe('Max');
     expect(clientState.selectModel).not.toHaveBeenCalled();
     expect(clientState.setThinking).not.toHaveBeenCalled();
   });
@@ -814,7 +814,7 @@ describe('Composer recent model menu', () => {
     await nextTick();
 
     expect(modelPill.querySelector('.mp-name')?.textContent).toBe('GPT-6.1 Sol');
-    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe(' · Max');
+    expect(modelPill.querySelector('.think-suffix')?.textContent).toBe('Max');
 
     document.body.click();
     await nextTick();
@@ -992,7 +992,7 @@ describe('Composer toolbar popup viewport clamping', () => {
     await vi.waitFor(() => expect(clientState.selectModel).toHaveBeenCalledWith('gpt-6-astra'));
   });
 
-  it('centers the context ring card above the ring and clamps it within toolbar bounds', async () => {
+  it('right-aligns the context ring card to the ring and clamps it within toolbar bounds', async () => {
     isMobileViewport = false;
     await setContextInspectorEnabled(true);
     await mountComposer(1200, 820);
@@ -1008,8 +1008,8 @@ describe('Composer toolbar popup viewport clamping', () => {
     await nextTick();
 
     let card = host.querySelector<HTMLElement>('.ctx-card')!;
-    expect(card.style.left).toBe('334px');
-    expect(card.style.right).toBe('auto');
+    expect(card.style.right).toBe('242px');
+    expect(card.style.left).toBe('auto');
 
     ctxBtn.click();
     await nextTick();
@@ -1021,7 +1021,7 @@ describe('Composer toolbar popup viewport clamping', () => {
     await nextTick();
 
     card = host.querySelector<HTMLElement>('.ctx-card')!;
-    expect(card.style.left).toBe('458px');
-    expect(card.style.right).toBe('auto');
+    expect(card.style.right).toBe('8px');
+    expect(card.style.left).toBe('auto');
   });
 });

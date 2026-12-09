@@ -9,6 +9,7 @@ import type { FileItem } from '@moonshot-ai/app-core/client/types';
 import { formatSkillSourceLabel, skillIdentity, skillSourceKind } from '@moonshot-ai/app-core/lib';
 import AuthMedia from '../chat/AuthMedia.vue';
 import VideoRailPreview from '../chat/VideoRailPreview.vue';
+import { Spinner } from '@moonshot-ai/app-ui';
 import ComposerMenuHints from './ComposerMenuHints.vue';
 import ComposerMenuSectionLabel from './ComposerMenuSectionLabel.vue';
 import { useComposerMenuScroll } from './menuScroll';
@@ -254,12 +255,12 @@ defineExpose({ el: menuEl });
         <ComposerMenuSectionLabel v-if="searchingNeedsHeader" class="mention-section-label" :after-section="props.items.length > 0">
           {{ t('composer.addFiles') }}
         </ComposerMenuSectionLabel>
-        <div class="mention-searching dim" role="status">{{ searchingLabel }}</div>
+        <div class="mention-searching dim" role="status"><Spinner class="mention-searching-spin" size="xs" aria-hidden="true" /><span>{{ searchingLabel }}</span></div>
       </template>
     </div>
     <!-- Overlay scroll indicator (the native bar is hidden — it ate row width) -->
     <div v-if="thumb && props.items.length > 0" class="scroll-thumb" @pointerdown="onThumbPointerDown" :style="{ top: `${thumb.top}px`, height: `${thumb.height}px` }" />
-    <ComposerMenuHints v-if="showHints" />
+    <ComposerMenuHints v-if="showHints" :esc-only="props.items.length === 0" />
   </div>
 </template>
 
@@ -268,8 +269,10 @@ defineExpose({ el: menuEl });
   position: absolute;
   bottom: calc(100% + var(--space-2));
   left: 0;
-  right: 0;
-  padding: var(--space-1-5) var(--space-3);
+  width: var(--composer-menu-width);
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-1);
   background: var(--color-menu-bg-frost);
   -webkit-backdrop-filter: var(--p-menu-backdrop);
   backdrop-filter: var(--p-menu-backdrop);
@@ -309,39 +312,38 @@ defineExpose({ el: menuEl });
 
 .mention-scroll {
   max-height: var(--p-mention-menu-h);
-  margin: 0 calc(-1 * var(--menu-row-hug));
-  padding: 0 var(--menu-row-hug);
   overflow-y: auto;
   scrollbar-width: none;
 }
 .mention-scroll::-webkit-scrollbar { display: none; }
 
 .mention-state {
-  padding: var(--space-2) var(--space-1);
+  padding: var(--menu-item-padding-block) var(--menu-item-padding-inline);
   font-family: var(--font-ui);
-  font-size: var(--ui-b2);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
 }
 
 .mention-submenu-head {
   display: flex;
   align-items: center;
-  gap: var(--menu-row-gap-icon);
-  width: calc(100% + 2 * var(--menu-row-hug));
-  margin: 0 calc(-1 * var(--menu-row-hug)) var(--space-1);
-  padding: var(--menu-row-padding-block) var(--space-2);
+  gap: var(--space-1-5);
+  width: 100%;
+  margin: 0 0 var(--space-1);
+  padding: var(--space-1) var(--space-2) var(--space-05);
   border: none;
-  border-radius: var(--radius-menu-row);
+  border-radius: var(--radius-md);
   background: transparent;
-  color: var(--color-text-muted);
+  color: var(--color-text-faint);
   font-family: var(--font-ui);
   font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
-  line-height: var(--leading-tight);
+  font-weight: var(--weight-regular);
+  line-height: var(--lh-c1);
   text-align: left;
   cursor: pointer;
 }
 .mention-submenu-head:hover {
-  background: var(--color-hover);
+  background: var(--color-fill-1);
   color: var(--color-text-strong);
 }
 .mention-menu.is-sheet .mention-submenu-head {
@@ -351,40 +353,47 @@ defineExpose({ el: menuEl });
 }
 
 .mention-searching {
-  padding: var(--menu-row-padding-block) var(--space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--menu-item-padding-block) var(--menu-item-padding-inline);
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
 }
 
 .dim {
-  color: var(--color-text-muted);
+  color: var(--color-text-faint);
+}
+.mention-searching-spin {
+  flex: none;
 }
 
 .mention-item {
   display: flex;
   align-items: center;
-  gap: var(--menu-row-gap-icon);
-  margin: 0 calc(-1 * var(--menu-row-hug));
-  padding: var(--menu-row-padding-block) var(--space-2);
+  gap: var(--space-1-5);
+  padding: var(--menu-item-padding-block) var(--menu-item-padding-inline);
   cursor: pointer;
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
-  border-radius: var(--radius-menu-row);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
+  border-radius: var(--radius-md);
 }
 
 .mention-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--p-ic-sm);
-  height: var(--p-ic-sm);
+  width: var(--p-ic-menu);
+  height: var(--p-ic-menu);
   color: var(--color-text-faint);
   flex-shrink: 0;
 }
 
 .mention-icon :deep(svg) {
-  width: var(--p-ic-sm);
-  height: var(--p-ic-sm);
+  width: var(--p-ic-menu);
+  height: var(--p-ic-menu);
   display: block;
 }
 
@@ -426,17 +435,13 @@ defineExpose({ el: menuEl });
 }
 
 .mention-item:hover {
-  background: var(--color-hover);
+  background: var(--color-fill-1);
 }
 .mention-name {
   color: var(--color-text-strong);
 }
 .mention-item.active {
-  background: var(--color-selected);
-}
-
-.mention-item + .mention-item {
-  margin-top: var(--menu-rows-seam);
+  background: var(--color-fill-2);
 }
 .mention-item.section-start {
   margin-top: var(--space-2);
@@ -462,13 +467,12 @@ defineExpose({ el: menuEl });
 }
 .mention-name {
   color: var(--color-text);
-  font-weight: 500;
+  font-weight: var(--weight-regular);
   flex-shrink: 0;
 }
 
 .mention-name .mention-hit {
-  color: var(--color-text-strong);
-  font-weight: var(--weight-semibold);
+  color: var(--color-accent);
 }
 
 .mention-session-title {
@@ -484,7 +488,7 @@ defineExpose({ el: menuEl });
 }
 
 .mention-meta .mention-hit {
-  color: var(--color-text);
+  color: var(--color-accent);
 }
 
 .mention-meta {

@@ -4,10 +4,11 @@ import { useI18n } from 'vue-i18n';
 import type { WorkspaceGroup, WorkspaceView } from '@moonshot-ai/app-core/client/types';
 import SessionRow from './SessionRow.vue';
 import { useSessionDrag, usePinnedReturnTarget } from './composables/useSessionDrag';
-import { Icon, IconButton, Tooltip, useImeComposition } from '@moonshot-ai/app-ui';
+import { Icon, IconButton, useImeComposition } from '@moonshot-ai/app-ui';
 import { hostsStore } from '@moonshot-ai/app-client/stores';
-import { nativePath } from '@moonshot-ai/app-core/lib';
 import WorkspaceIcon from './WorkspaceIcon.vue';
+import TruncationTip from './sidebar/TruncationTip.vue';
+import { isTextTruncated, useTruncationTip } from './sidebar/useTruncationTip';
 
 const { t } = useI18n();
 
@@ -26,7 +27,6 @@ const props = defineProps<{
   visibleLimit: (id: string) => number | undefined;
   flashSessionId?: string | null;
   stateTag?: 'open' | 'done';
-  workspaceHoverEnabled?: boolean;
   inPinnedSection?: boolean;
 }>();
 
@@ -50,8 +50,6 @@ const emit = defineEmits<{
   confirmRename: [];
   cancelRename: [];
   updateRenameValue: [value: string];
-  workspaceHoverStart: [workspace: WorkspaceView, anchor: { right: number; top: number }];
-  workspaceHoverEnd: [];
 }>();
 
 const renameValueModel = computed<string>({
@@ -127,19 +125,18 @@ function onHeaderContextMenu(e: MouseEvent): void {
   emit('groupContextmenu', props.group.workspace, e);
 }
 
-function onHeaderMouseEnter(event: MouseEvent): void {
-  if (!props.workspaceHoverEnabled || props.renamingId === props.group.workspace.id || props.wsMenuOpenId !== null || isWsDragging.value) return;
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  emit('workspaceHoverStart', props.group.workspace, { right: rect.right, top: rect.top });
-}
+const nameRef = ref<HTMLElement | null>(null);
+const { tip: nameTip, schedule: scheduleNameTip, hide: hideNameTip } = useTruncationTip();
 
-function onHeaderMouseLeave(): void {
-  emit('workspaceHoverEnd');
+function onHeaderMouseEnter(event: MouseEvent): void {
+  if (props.renamingId === props.group.workspace.id || isWsDragging.value) return;
+  const row = event.currentTarget as HTMLElement;
+  scheduleNameTip(row, props.group.workspace.name, () => nameRef.value !== null && isTextTruncated(nameRef.value));
 }
 
 function onHeaderDragStart(event: DragEvent): void {
+  hideNameTip();
   if (props.sortable === false) return;
-  emit('workspaceHoverEnd');
   startWorkspaceDrag(props.group.workspace.id, event);
 }
 </script>
@@ -166,10 +163,10 @@ function onHeaderDragStart(event: DragEvent): void {
         'host-unavailable': hostsStore().unavailable(group.workspace.hostId),
       }"
       :draggable="sortable !== false && renamingId !== group.workspace.id"
-      @click.stop="emit('groupClick', group.workspace.id, $event)"
+      @click.stop="hideNameTip(); emit('groupClick', group.workspace.id, $event)"
       @mouseenter="onHeaderMouseEnter"
-      @mouseleave="onHeaderMouseLeave"
-      @contextmenu="onHeaderContextMenu"
+      @mouseleave="hideNameTip"
+      @contextmenu="hideNameTip(); onHeaderContextMenu($event)"
       @dragstart="onHeaderDragStart"
       @dragend="endWorkspaceDrag()"
     >
@@ -178,10 +175,7 @@ function onHeaderDragStart(event: DragEvent): void {
         <Icon v-else-if="isCollapsed(group.workspace.id)" class="gh-folder" name="folder-closed" />
         <Icon v-else class="gh-folder" name="folder" />
 
-        <Tooltip v-if="renamingId !== group.workspace.id && !workspaceHoverEnabled" :text="nativePath(group.workspace.root)">
-          <span class="gh-name">{{ group.workspace.name }}</span>
-        </Tooltip>
-        <span v-else-if="renamingId !== group.workspace.id" class="gh-name">{{ group.workspace.name }}</span>
+        <span v-if="renamingId !== group.workspace.id" ref="nameRef" class="gh-name">{{ group.workspace.name }}</span>
         <input
           v-else
           :ref="setRenameInputRef"
@@ -226,6 +220,7 @@ function onHeaderDragStart(event: DragEvent): void {
           </IconButton>
         </div>
       </div>
+      <TruncationTip :tip="nameTip" />
     </div>
     <div
       v-if="!hostsStore().unavailable(group.workspace.hostId)"
@@ -304,20 +299,22 @@ function onHeaderDragStart(event: DragEvent): void {
 
 
 .group-sessions {
+  padding-top: var(--space-05);
   height: auto;
   overflow: hidden;
   transition: height var(--duration-base) var(--ease-out);
 }
 .group-sessions.collapsed {
   height: 0;
+  padding-top: 0;
 }
 
 .gh {
   display: flex;
   flex-direction: column;
   margin: 0;
-  padding: 8px calc(var(--sb-pad-x) - var(--sb-inset));
-  border-radius: var(--radius-sm);
+  padding: var(--sb-row-pad-y, var(--space-1-5)) calc(var(--sb-pad-x) - var(--sb-inset));
+  border-radius: var(--radius-md);
   font-family: var(--font-ui);
   font-size: var(--text-xs);
   color: var(--color-text);
@@ -326,8 +323,8 @@ function onHeaderDragStart(event: DragEvent): void {
   cursor: grab;
 }
 .gh:active { cursor: grabbing; }
-.gh:hover { background: var(--sb-hover, var(--color-hover)); }
-.gh.on { background: var(--sb-selected, var(--color-selected)); }
+.gh:hover { background: var(--sb-hover, var(--color-fill-1)); }
+.gh.on { background: var(--sb-selected, var(--color-fill-2)); }
 .gh.host-unavailable .gh-name { color: var(--color-text-faint); }
 .gh-top {
   position: relative;
@@ -338,14 +335,20 @@ function onHeaderDragStart(event: DragEvent): void {
 
 .gh-folder {
   flex: none;
-  color: var(--color-text-muted);
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
+  color: var(--color-text);
+}
+.gh-folder :deep(svg) {
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
 }
 
 .gh-name {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: var(--weight-medium);
-  line-height: var(--leading-tight);
-  color: var(--color-text-muted);
+  line-height: var(--lh-b2);
+  color: var(--color-text);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -361,7 +364,7 @@ function onHeaderDragStart(event: DragEvent): void {
   transform: translateY(-50%);
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 0;
   padding-left: var(--space-1);
   border-radius: var(--radius-sm);
   isolation: isolate;
@@ -410,7 +413,7 @@ function onHeaderDragStart(event: DragEvent): void {
   align-items: center;
   gap: var(--sb-gap);
   margin: 0;
-  padding: 8px calc(var(--sb-pad-x) - var(--sb-inset));
+  padding: var(--sb-row-pad-y, var(--space-1-5)) calc(var(--sb-pad-x) - var(--sb-inset));
   min-width: 0;
   border: none;
   border-radius: var(--radius-sm);
@@ -418,11 +421,11 @@ function onHeaderDragStart(event: DragEvent): void {
   color: var(--color-text-muted);
   font-family: var(--font-ui);
   font-size: var(--text-xs);
-  line-height: var(--leading-tight);
+  line-height: var(--lh-c1);
   text-align: left;
   cursor: pointer;
 }
-.show-more:hover { background: var(--sb-hover, var(--color-hover)); }
+.show-more:hover { background: var(--sb-hover, var(--color-fill-1)); }
 .show-more:focus-visible { outline: none; box-shadow: var(--p-focus-ring); }
 .show-more-label {
   flex: 1;
@@ -448,20 +451,21 @@ function onHeaderDragStart(event: DragEvent): void {
 .gh-rename {
   flex: 1;
   min-width: 0;
+  box-sizing: border-box;
+  height: calc(var(--lh-b2) + 2 * var(--sb-row-pad-y, var(--space-1-5)));
+  margin-block: calc(-1 * var(--sb-row-pad-y, var(--space-1-5)));
+  margin-inline-start: calc(-1 * var(--space-1));
   font-family: var(--font-ui);
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   font-weight: var(--weight-regular);
+  line-height: var(--lh-b2);
   color: var(--color-text);
   background: var(--color-bg);
   border: var(--p-hairline) solid var(--color-accent);
-  border-radius: var(--radius-xs);
-  padding: 2px 5px;
+  border-radius: var(--radius-md);
+  padding: 0 var(--space-1);
   outline: none;
 }
-
-.gh-rename { border-radius: var(--radius-sm); font-family: var(--font-ui); }
-.gh-add { color: var(--color-text-quaternary); }
-.gh-add:hover { color: var(--color-text-muted); }
 </style>
 
 <style scoped src="./lib/locate-flash.css"></style>

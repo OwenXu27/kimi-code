@@ -22,6 +22,7 @@ export interface SessionFolderInfoRow extends WorkspaceFolder {
   state: SessionFolderGitState;
   statusLoading?: boolean;
   pullRequestLoading?: boolean;
+  refreshError?: string;
 }
 
 export type SessionContextInfoState =
@@ -39,6 +40,7 @@ export const useSessionInfoStore = defineStore('kimi.sessionInfo', () => {
   const stateBySession = ref<Record<string, Record<string, SessionFolderGitState>>>({});
   const pullRequestLoadingBySession = ref<Record<string, Record<string, boolean>>>({});
   const refreshingBySession = ref<Record<string, boolean>>({});
+  const refreshErrorBySession = ref<Record<string, Record<string, string>>>({});
   const statusLoadingBySession = ref<Record<string, boolean>>({});
   const statusRequestBySession = new Map<string, symbol>();
   const observedContextBySession = ref<Record<string, true>>({});
@@ -59,7 +61,12 @@ export const useSessionInfoStore = defineStore('kimi.sessionInfo', () => {
       state: stateBySession.value[sessionId]?.[folder.path] ?? { status: 'loading' },
       statusLoading: statusLoadingBySession.value[sessionId] === true,
       pullRequestLoading: pullRequestLoadingBySession.value[sessionId]?.[folder.path] === true,
+      ...withRefreshError(refreshErrorBySession.value[sessionId]?.[folder.path]),
     }));
+  }
+
+  function withRefreshError(output: string | undefined): { refreshError?: string } {
+    return output === undefined ? {} : { refreshError: output };
   }
 
   function refreshing(sessionId: string): boolean {
@@ -117,6 +124,7 @@ export const useSessionInfoStore = defineStore('kimi.sessionInfo', () => {
     foldersBySession.value[sessionId] = nextFolders;
     if (previousFolders === undefined || folderSignature(previousFolders) !== nextSignature) {
       stateBySession.value[sessionId] = {};
+      refreshErrorBySession.value[sessionId] = {};
       pullRequestLoadingBySession.value[sessionId] = {};
     }
     const pendingPullRequests: string[] = [];
@@ -135,6 +143,11 @@ export const useSessionInfoStore = defineStore('kimi.sessionInfo', () => {
 
   function setFolderState(sessionId: string, path: string, state: SessionFolderGitState): void {
     stateBySession.value[sessionId] = { ...stateBySession.value[sessionId], [path]: state };
+    const errors = refreshErrorBySession.value[sessionId];
+    if (errors !== undefined && Object.hasOwn(errors, path)) {
+      const { [path]: _cleared, ...rest } = errors;
+      refreshErrorBySession.value[sessionId] = rest;
+    }
   }
 
   function setFolderLoadError(sessionId: string, path: string, error: { code?: number; output: string }): void {
@@ -146,7 +159,10 @@ export const useSessionInfoStore = defineStore('kimi.sessionInfo', () => {
       setFolderState(sessionId, path, { status: 'missing' });
       return;
     }
-    if (stateBySession.value[sessionId]?.[path]?.status === 'ready') return;
+    if (stateBySession.value[sessionId]?.[path]?.status === 'ready') {
+      refreshErrorBySession.value[sessionId] = { ...refreshErrorBySession.value[sessionId], [path]: error.output };
+      return;
+    }
     setFolderState(sessionId, path, { status: 'error', output: error.output });
   }
 
@@ -227,6 +243,7 @@ export const useSessionInfoStore = defineStore('kimi.sessionInfo', () => {
     contextQueuedRefreshBySession.delete(sessionId);
     delete foldersBySession.value[sessionId];
     delete stateBySession.value[sessionId];
+    delete refreshErrorBySession.value[sessionId];
     delete pullRequestLoadingBySession.value[sessionId];
     delete contextBySession.value[sessionId];
   }

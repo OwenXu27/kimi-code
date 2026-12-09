@@ -93,7 +93,7 @@ const remoteOptions = computed(() => props.hosts.map((host) => {
   return {
     value: host.id,
     label: hostDisplayName(host),
-    description: [host.host, t(`workspace.hostState.${state}`)].filter(Boolean).join(' · '),
+    description: [host.host, t(`workspace.hostState.${state}`)].filter(Boolean).join('｜'),
     disabled: isHostBlocked(state),
   };
 }));
@@ -308,8 +308,8 @@ function onNameKeydown(e: KeyboardEvent): void {
               :text="t('workspace.dialog.importProjectConfigTooltip')"
             >
               <Button
-                variant="ghost"
-                size="xs"
+                variant="outline"
+                size="26"
                 :disabled="busy || picking || importing || selectedHostBlocked"
                 :loading="importing"
                 @click="importDirs"
@@ -319,8 +319,8 @@ function onNameKeydown(e: KeyboardEvent): void {
             </Tooltip>
             <Button
               class="we-add-directory"
-              variant="ghost"
-              size="xs"
+              variant="outline"
+              size="26"
               :disabled="busy || picking || importing || selectedHostBlocked"
               :loading="picking"
               @click="addDirectory"
@@ -375,8 +375,8 @@ function onNameKeydown(e: KeyboardEvent): void {
             <span v-else-if="primaryImmutable" aria-hidden="true" />
             <Button
               v-else
-              variant="ghost"
-              size="xs"
+              variant="outline"
+              size="26"
               class="we-dir-primary"
               :disabled="busy || picking || importing"
               @click="promoteDir(dir)"
@@ -410,9 +410,9 @@ function onNameKeydown(e: KeyboardEvent): void {
     </div>
 
     <template #foot>
-      <Button variant="ghost" :disabled="busy" @click="emit('cancel')">{{ t('workspace.cancel') }}</Button>
+      <Button variant="secondary" size="32" :disabled="busy" @click="emit('cancel')">{{ t('workspace.cancel') }}</Button>
       <Tooltip :text="submitHint" placement="top">
-        <Button variant="primary" :disabled="!canSubmit" :loading="busy" @click="submit">
+        <Button variant="primary" size="32" :disabled="!canSubmit" :loading="busy" @click="submit">
           {{ mode === 'create' ? t('workspace.dialog.create') : t('workspace.dialog.save') }}
         </Button>
       </Tooltip>

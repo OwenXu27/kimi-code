@@ -18,6 +18,7 @@ import {
   resolveSubmenuPlacement,
   shouldShowUpgrade,
   usagePercent,
+  usageSeverity,
 } from '@moonshot-ai/app-core/lib';
 import { track } from '@moonshot-ai/app-client/contracts';
 import { openUpgrade } from '@moonshot-ai/app-core/lib';
@@ -514,7 +515,7 @@ async function onLogout(): Promise<void> {
       <Badge v-if="accountLevel" variant="neutral" size="sm">{{ accountLevel }}</Badge>
     </template>
     <template v-else>
-      <Icon name="user" />
+      <Icon class="user-menu-lead" name="user" size="ml" />
       <span class="user-menu-name">{{ t('sidebar.notSignedIn') }}</span>
     </template>
   </button>
@@ -588,12 +589,12 @@ async function onLogout(): Promise<void> {
           >
             <Icon name="histogram" size="sm" />
             <span class="user-menu-item-label">{{ t('settings.planUsage.title') }}</span>
-            <Icon name="chevron-right" size="sm" />
+            <Icon class="user-menu-trail" name="chevron-right" size="sm" />
           </MenuItem>
           <MenuItem v-if="showUpgrade" @click="onUpgrade" @mouseenter="scheduleSubmenuClose">
             <Icon name="music" size="sm" />
             <span class="user-menu-item-label">{{ t('sidebar.upgradeMembership') }}</span>
-            <Icon name="external-link" size="sm" />
+            <Icon class="user-menu-trail" name="external-link" size="sm" />
           </MenuItem>
           <MenuItem separator />
         </template>
@@ -617,7 +618,7 @@ async function onLogout(): Promise<void> {
           <Icon :name="themeIcon" size="sm" />
           <span class="user-menu-item-label">{{ t('theme.colorSchemeLabel') }}</span>
           <span class="user-menu-row-value">{{ themeLabel }}</span>
-          <Icon name="chevron-right" size="sm" />
+          <Icon class="user-menu-trail" name="chevron-right" size="sm" />
         </MenuItem>
         <MenuItem
           :ref="setRowRef('language')"
@@ -633,7 +634,7 @@ async function onLogout(): Promise<void> {
           <Icon name="translate" size="sm" />
           <span class="user-menu-item-label">{{ t('sidebar.language') }}</span>
           <span class="user-menu-row-value">{{ currentLanguageLabel }}</span>
-          <Icon name="chevron-right" size="sm" />
+          <Icon class="user-menu-trail" name="chevron-right" size="sm" />
         </MenuItem>
         <MenuItem @click="onOpenFeedback" @mouseenter="scheduleSubmenuClose">
           <FeedbackIcon aria-hidden="true" />
@@ -719,6 +720,10 @@ async function onLogout(): Promise<void> {
         </template>
         <template v-else-if="openSubmenu === 'usage'">
           <div class="user-menu-usage">
+            <div class="user-menu-usage-head">
+              <span class="user-menu-usage-title">{{ t('settings.planUsage.title') }}</span>
+              <span v-if="accountLevel" class="user-menu-usage-plan">· {{ accountLevel }}</span>
+            </div>
             <div v-if="usageLoading" class="user-menu-usage-state">
               <Spinner size="sm" />
             </div>
@@ -730,10 +735,24 @@ async function onLogout(): Promise<void> {
               {{ t('settings.planUsage.empty') }}
             </span>
             <div v-for="row in usageRows" v-else :key="row.key" class="user-menu-usage-row">
-              <span class="user-menu-usage-label">{{ formatQuotaLabel(row.key, t) }}</span>
-              <span class="user-menu-usage-value">
-                {{ t('settings.planUsage.usedPct', { pct: usagePercent(row.entry.usedRatio) }) }}
-              </span>
+              <div class="user-menu-usage-line">
+                <span class="user-menu-usage-label">{{ formatQuotaLabel(row.key, t) }}</span>
+                <span class="user-menu-usage-value">{{ usagePercent(row.entry.usedRatio) }}%</span>
+              </div>
+              <div
+                class="user-menu-usage-bar"
+                role="progressbar"
+                :aria-label="t('settings.planUsage.segmentUsage', { name: formatQuotaLabel(row.key, t), pct: usagePercent(row.entry.usedRatio) })"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                :aria-valuenow="usagePercent(row.entry.usedRatio)"
+              >
+                <span
+                  class="user-menu-usage-fill"
+                  :class="`user-menu-usage-fill--${usageSeverity(row.entry.usedRatio)}`"
+                  :style="{ width: `${usagePercent(row.entry.usedRatio)}%` }"
+                />
+              </div>
               <span v-if="resetHint(row.entry.resetAt)" class="user-menu-usage-hint">{{ resetHint(row.entry.resetAt) }}</span>
             </div>
           </div>
@@ -758,9 +777,18 @@ async function onLogout(): Promise<void> {
 
 <style scoped>
 .user-menu-trigger {
-  padding: 8px calc(var(--sb-pad-x) - var(--sb-inset));
+  padding: var(--sb-row-pad-y, var(--space-1-5)) calc(var(--sb-pad-x) - var(--sb-inset));
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
+}
+.user-menu-trigger :deep(.ui-avatar) {
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
+  flex: none;
+}
+.user-menu-lead {
+  width: var(--p-ic-lead);
+  height: var(--p-ic-lead);
 }
 .user-menu-trigger:hover,
 .user-menu-trigger[aria-expanded='true'] {
@@ -837,11 +865,32 @@ html.macos-desktop.vibrancy .user-menu-trigger :deep(.ui-avatar) {
   line-height: 18px;
   color: var(--color-text-muted);
 }
+.user-submenu:has(.user-menu-usage) {
+  width: 240px;
+}
 .user-menu-usage {
   display: flex;
   flex-direction: column;
-  gap: calc(var(--menu-item-padding-block) * 2);
-  padding: var(--menu-item-padding-block) var(--menu-item-padding-inline);
+  gap: var(--space-4);
+  padding: var(--space-2) 10px;
+}
+.user-menu-usage-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  line-height: var(--lh-c1);
+  color: var(--color-text);
+}
+.user-menu-usage-plan {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--weight-regular);
+  color: var(--color-text-muted);
 }
 .user-menu-usage-state {
   display: flex;
@@ -860,38 +909,55 @@ html.macos-desktop.vibrancy .user-menu-trigger :deep(.ui-avatar) {
   color: var(--color-text-faint);
 }
 .user-menu-usage-row {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: var(--space-3);
-  row-gap: var(--space-05);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+.user-menu-usage-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1-5);
+  min-width: 0;
 }
 .user-menu-usage-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex: none;
   white-space: nowrap;
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
+  font-size: var(--text-base);
+  line-height: var(--lh-b2);
   color: var(--color-text);
 }
 .user-menu-usage-hint {
-  grid-column: 1 / -1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: normal;
   font-size: var(--text-xs);
-  line-height: var(--leading-tight);
-  color: var(--color-text-faint);
+  line-height: var(--lh-c1);
+  color: var(--color-text-muted);
 }
 .user-menu-usage-value {
-  justify-self: end;
-  font-size: var(--text-sm);
-  line-height: var(--leading-tight);
-  font-weight: var(--weight-medium);
-  color: var(--color-text);
+  flex: none;
+  margin-left: auto;
+  font-size: var(--text-xs);
+  line-height: var(--lh-c1);
+  color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.user-menu-usage-bar {
+  height: var(--space-1);
+  border-radius: 2px;
+  background: var(--color-fill-2);
+  overflow: hidden;
+}
+.user-menu-usage-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--color-text-muted);
+}
+.user-menu-usage-fill--warn {
+  background: var(--color-warning);
+}
+.user-menu-usage-fill--danger {
+  background: var(--color-danger);
 }
 
 .user-menu-item-label {
@@ -906,6 +972,14 @@ html.macos-desktop.vibrancy .user-menu-trigger :deep(.ui-avatar) {
 }
 .user-menu-login-label {
   color: var(--color-accent);
+}
+.user-menu .ui-menu-item.user-menu-login svg,
+.user-menu .ui-menu-item.user-menu-login:hover:not(:disabled) svg {
+  color: var(--color-accent);
+}
+.user-menu .ui-menu-item svg.user-menu-trail,
+.user-menu .ui-menu-item:hover:not(:disabled) svg.user-menu-trail {
+  color: var(--color-text-faint);
 }
 
 .user-menu-row-value {

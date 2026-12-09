@@ -70,26 +70,23 @@ defineExpose({ el: textareaRef });
   width: 100%;
   min-height: 84px;
   resize: vertical;
-  border: var(--p-hairline) solid var(--color-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--color-surface-overlay);
-  box-shadow: var(--shadow-xs);
+  background: var(--color-fill-1);
+  box-shadow: none;
   color: var(--color-text);
   font-family: var(--font-ui);
   font-size: var(--text-base);
   line-height: var(--leading-normal);
-  padding: 10px 12px;
+  padding: 6px 10px;
   transition: border-color var(--duration-base) var(--ease-out),
-    box-shadow var(--duration-base) var(--ease-out);
+    background var(--duration-base) var(--ease-out);
 }
-.ui-textarea--sm { min-height: 4rem; padding: var(--space-2); font-size: var(--text-sm); }
+.ui-textarea--sm { min-height: 4rem; font-size: var(--text-sm); }
 .ui-textarea::placeholder { color: var(--color-text-faint); }
 .ui-textarea.is-autosize { overflow: hidden; }
 .ui-textarea.no-resize { resize: none; }
-.ui-textarea:hover:not(:disabled):not(:focus) { border-color: var(--color-line-strong); }
-.ui-textarea:focus { outline: none; border-color: var(--color-accent); box-shadow: var(--p-focus-ring); }
+.ui-textarea:focus { outline: none; border-color: var(--color-accent); }
 .ui-textarea:disabled { opacity: 0.5; cursor: not-allowed; }
-.ui-textarea[readonly] { background: var(--color-surface-sunken); }
 .ui-textarea.has-error { border-color: var(--color-danger); }
-.ui-textarea.has-error:focus { box-shadow: 0 0 0 3px var(--color-danger-soft); }
 </style>

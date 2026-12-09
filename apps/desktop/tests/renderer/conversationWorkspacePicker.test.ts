@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, ref, type App } from 'vue';
+import { createApp, h, nextTick, ref, type App, type SetupContext } from 'vue';
 import { createKimiI18n } from '@moonshot-ai/app-i18n';
 import { IconResolverKey } from '@moonshot-ai/app-ui';
 import type { AppHost, AppWorkspace, WorkspaceGitBranches } from '@moonshot-ai/app-core/api';
@@ -88,8 +88,11 @@ vi.mock('@moonshot-ai/app-components', async (importOriginal) => {
     ChatPane: stub,
     Composer: {
       props: { sessionSubmitBlockedReason: String },
-      setup: (props: { sessionSubmitBlockedReason?: string }) => () =>
-        h('div', { 'data-test-composer': '' }, props.sessionSubmitBlockedReason),
+      setup: (props: { sessionSubmitBlockedReason?: string }, { slots }: SetupContext) => () =>
+        h('div', { 'data-test-composer': '' }, [
+          h('span', { 'data-test-composer-reason': '' }, props.sessionSubmitBlockedReason),
+          slots['footer-start']?.(),
+        ]),
     },
     ConversationToc: stub,
     KimiCodeWordmark: stub,
@@ -192,7 +195,7 @@ describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane proje
     mockTrustReadPending.value = true;
     const { el } = mountPane(Pane);
     await nextTick();
-    const composer = () => el.querySelector('[data-test-composer]');
+    const composer = () => el.querySelector('[data-test-composer] [data-test-composer-reason]');
     expect(composer()?.textContent).toBe('正在检查信任状态…');
 
     mockTrustReadPending.value = false;
@@ -215,7 +218,8 @@ describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane proje
 
     const rows = [...el.querySelectorAll<HTMLButtonElement>('.ws-list .ws-row')];
     expect(rows.map((row) => row.querySelector('.ws-name')?.textContent)).toEqual(['local-app', 'trainer']);
-    expect(rows[1]?.querySelector('.ui-menu-item__description')?.textContent).toBe('GPU 开发机 · /home/ubuntu/trainer');
+    expect(rows[1]?.querySelector('.ui-menu-item__description')?.textContent).toBe('GPU 开发机｜/home/ubuntu/trainer');
+    expect(rows.map((row) => row.querySelector('.ws-row-lead [data-icon]')?.getAttribute('data-icon'))).toEqual(['folder-closed', 'server']);
 
     const search = el.querySelector<HTMLInputElement>('.ws-search input')!;
     search.value = '10.0.0.8';
@@ -243,7 +247,8 @@ describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane proje
 
     const remoteRow = el.querySelectorAll<HTMLButtonElement>('.ws-list .ws-row')[1]!;
     expect(remoteRow.disabled).toBe(true);
-    expect(remoteRow.querySelector('.ui-menu-item__description')?.textContent).toContain('GPU 开发机 · /home/ubuntu/trainer');
+    expect(remoteRow.querySelector('.ui-menu-item__description')?.textContent).toBe('GPU 开发机｜/home/ubuntu/trainer');
+    expect(remoteRow.title).not.toBe('');
     remoteRow.click();
     await nextTick();
     expect(onSelectWorkspace).not.toHaveBeenCalled();
@@ -267,7 +272,7 @@ describe.each([['desktop', DesktopConversationPane]])('%s ConversationPane proje
 });
 
 describe('desktop ConversationPane worktree create flow', () => {
-  it('places the Environment button right of the project selector and the branch button after it', async () => {
+  it('places the Environment button right of the project selector and the branch button after it in the composer footer', async () => {
     showLocalProject();
     const store = useNewSessionEnvironment();
     store.branchesByWorkspace = { 'ws-local': { status: 'ready', info: repo } };
@@ -275,14 +280,15 @@ describe('desktop ConversationPane worktree create flow', () => {
     const { el } = mountPane(DesktopConversationPane);
     await nextTick();
 
-    const row = el.querySelector<HTMLElement>('.ws-pill-row')!;
-    expect([...row.children].map((child) => child.className.split(' ')[0])).toEqual(['ws-anchor', 'wce']);
+    const row = el.querySelector<HTMLElement>('[data-test-composer]')!;
+    const footerItems = () => [...row.children].filter((child) => !child.hasAttribute('data-test-composer-reason'));
+    expect(footerItems().map((child) => child.className.split(' ')[0])).toEqual(['ws-anchor', 'wce']);
     expect(row.querySelector('.wce-chip-name')?.textContent).toBe('本地');
     expect(row.querySelector('.wsb')).toBeNull();
 
     store.selectEnvironment('worktree');
     await nextTick();
-    expect([...row.children].map((child) => child.className.split(' ')[0])).toEqual(['ws-anchor', 'wce', 'wsb']);
+    expect(footerItems().map((child) => child.className.split(' ')[0])).toEqual(['ws-anchor', 'wce', 'wsb']);
     expect(row.querySelector('.wce-chip-name')?.textContent).toBe('工作树');
     expect(row.querySelector('.wsb-chip-name')?.textContent).toBe('main');
   });
