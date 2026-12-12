@@ -731,7 +731,7 @@ function onLogoClick(): void {
   color: var(--color-text);
   font-family: var(--font-ui);
   font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
   line-height: var(--lh-b2);
   overflow: hidden;
   text-overflow: ellipsis;

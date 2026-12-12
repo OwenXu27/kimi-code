@@ -346,7 +346,7 @@ function onHeaderDragStart(event: DragEvent): void {
 
 .gh-name {
   font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-regular);
   line-height: var(--lh-b2);
   color: var(--color-text);
   flex: 1;
