@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import type { ConversationStatus, PermissionMode } from '../../types';
 import type { AppModel, ManagedUserInfo, ManagedWorkspace, ThinkingLevel } from '../../api/types';
 import { showWorkspaceSwitchFailureToast } from '../../lib/workspaceSwitchToast';
-import type { ColorScheme, FontScale } from '@moonshot-ai/app-client/client';
+import type { ColorScheme } from '@moonshot-ai/app-client/client';
 import { toast, useKimiWebClient } from '@moonshot-ai/app-client/client';
 import { effortSwitchStore } from '@moonshot-ai/app-client/stores';
 import { useActivityRunFolding, useConfirmDialog, useInlineSlashTrigger, usePasteImageAutoMention, useRunningSendMode, useTurnFolding, type RunningSendMode, type SettingsHighlightKey } from '@moonshot-ai/app-client/composables';
@@ -19,8 +19,7 @@ import {
   modelThinkingAvailability,
   segmentsFor,
 } from '@moonshot-ai/app-core/lib';
-import { BottomSheet, BrowserTabTitleSetting, FontSettingsPage, FontSettingsRow, ProvidersPanel, useSettingsSubpage } from '@moonshot-ai/app-components';
-import type { FontTarget } from '@moonshot-ai/app-core/composables';
+import { BottomSheet, BrowserTabTitleSetting, FontSettingsRow, ProvidersPanel } from '@moonshot-ai/app-components';
 import LanguageSwitcher from '../settings/LanguageSwitcher.vue';
 import PlanUsageCard from '../settings/PlanUsageCard.vue';
 import { formatTokens } from '@moonshot-ai/app-core/lib';
@@ -61,7 +60,6 @@ const props = withDefaults(
         only while the flag is on. */
     towerEnabled?: boolean;
     colorScheme?: ColorScheme;
-    fontScale?: FontScale;
     managedProviderStatus?: string | null;
     managedUserInfo?: ManagedUserInfo | null;
     serverVersion?: string;
@@ -69,7 +67,6 @@ const props = withDefaults(
   }>(),
   {
     colorScheme: 'system',
-    fontScale: 'medium',
     managedProviderStatus: null,
     managedUserInfo: null,
     serverVersion: '',
@@ -80,8 +77,6 @@ const props = withDefaults(
 );
 
 const view = ref<'main' | 'providers'>('main');
-const fontPage = useSettingsSubpage<FontTarget>();
-const fontPageTarget = fontPage.page;
 const runningSendRowRef = ref<HTMLElement | null>(null);
 const highlightedSetting = ref<SettingsHighlightKey | null>(null);
 let highlightTimer: ReturnType<typeof setTimeout> | null = null;
@@ -105,7 +100,6 @@ watch(
   [() => props.modelValue, () => props.initialTab],
   ([open]) => {
     view.value = open && props.initialTab === 'providers' ? 'providers' : 'main';
-    fontPage.reset();
   },
   { immediate: true },
 );
@@ -134,8 +128,8 @@ watch(
   { immediate: true },
 );
 
-watch([view, fontPageTarget], () => {
-  if (view.value !== 'main' || fontPageTarget.value !== null) {
+watch(view, () => {
+  if (view.value !== 'main') {
     clearHighlightTimer();
     highlightedSetting.value = null;
   }
@@ -156,7 +150,6 @@ const emit = defineEmits<{
   toggleTower: [];
   setPermission: [mode: PermissionMode];
   setColorScheme: [colorScheme: ColorScheme];
-  setFontScale: [scale: FontScale];
   login: [];
   logout: [];
 }>();
@@ -324,7 +317,7 @@ function toggleAutoSessionTitle(): void {
   <BottomSheet
     :model-value="modelValue"
     :title="view === 'providers' ? t('settings.tabs.providers') : t('mobile.settingsTitle')"
-    :close-on-esc="!isConfirmOpen && effortSwitchConfirmPending === null && fontPageTarget === null"
+    :close-on-esc="!isConfirmOpen && effortSwitchConfirmPending === null"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <template v-if="view === 'providers'">
@@ -338,9 +331,6 @@ function toggleAutoSessionTitle(): void {
         <ProvidersPanel @login="emit('login')" />
       </div>
     </template>
-    <div v-else-if="fontPageTarget" class="font-page">
-      <FontSettingsPage :key="fontPageTarget" :target="fontPageTarget" source-panel="mobile_settings" @back="fontPage.back()" />
-    </div>
     <template v-else>
     <div class="group-title">{{ t('mobile.groupSession') }}</div>
     <div class="card">
@@ -460,27 +450,10 @@ function toggleAutoSessionTitle(): void {
 
       <BrowserTabTitleSetting v-if="!desktopBridge" source-panel="mobile_settings" />
 
-      <div class="srow read-only pref">
-        <span class="srow-main">
-          <span class="srow-label">{{ t('settings.uiFontSize') }}</span>
-        </span>
-        <SegmentedControl
-          :model-value="fontScale"
-          :options="[
-            { value: 'small', label: t('settings.uiFontSizeSmall') },
-            { value: 'medium', label: t('settings.uiFontSizeMedium') },
-            { value: 'large', label: t('settings.uiFontSizeLarge') },
-            { value: 'xlarge', label: t('settings.uiFontSizeXlarge') },
-          ]"
-          :aria-label="t('settings.uiFontSize')"
-          @update:model-value="emit('setFontScale', $event as FontScale)"
-        />
-      </div>
-
-      <FontSettingsRow target="ui" @open="fontPage.open" />
-      <FontSettingsRow target="transcript" @open="fontPage.open" />
-      <FontSettingsRow target="code" @open="fontPage.open" />
-      <FontSettingsRow v-if="desktopBridge" target="terminal" @open="fontPage.open" />
+      <FontSettingsRow target="ui" source-panel="mobile_settings" />
+      <FontSettingsRow target="transcript" source-panel="mobile_settings" />
+      <FontSettingsRow target="code" source-panel="mobile_settings" />
+      <FontSettingsRow v-if="desktopBridge" target="terminal" source-panel="mobile_settings" />
 
       <div
         ref="runningSendRowRef"
@@ -742,9 +715,6 @@ function toggleAutoSessionTitle(): void {
 }
 .back-row:hover {
   color: var(--color-text);
-}
-.font-page {
-  margin: 0 max(var(--space-4), var(--safe-right)) var(--space-4) max(var(--space-4), var(--safe-left));
 }
 .providers-page {
   margin: 0 max(var(--space-4), var(--safe-right)) 0 max(var(--space-4), var(--safe-left));

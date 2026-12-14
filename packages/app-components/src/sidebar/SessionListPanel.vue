@@ -23,7 +23,7 @@ import {
   type SidebarViewMode,
   type WorkspaceSortMode,
 } from '@moonshot-ai/app-core/lib';
-import { useSidebarTabs, useAppearance } from '@moonshot-ai/app-core/composables';
+import { useFontPrefs, useSidebarTabs } from '@moonshot-ai/app-core/composables';
 import { SESSIONS_EXPAND_BATCH, useKimiWebClient } from '@moonshot-ai/app-client/client';
 import { hostsStore, sessionViewsStore, sessionsStore, workspacesStore } from '@moonshot-ai/app-client/stores';
 import WorkspaceIcon from '../WorkspaceIcon.vue';
@@ -187,8 +187,8 @@ function scheduleSessionsScrollState(): void {
   });
 }
 onUpdated(scheduleSessionsScrollState);
-const { fontScale } = useAppearance();
-watch(fontScale, () => void nextTick(() => updateSessionsScrollState()));
+const { fontPrefs } = useFontPrefs();
+watch(() => fontPrefs.value.ui.size, () => void nextTick(() => updateSessionsScrollState()));
 onBeforeUnmount(() => {
   if (sessionsScrollStateFrame) cancelAnimationFrame(sessionsScrollStateFrame);
   sessionsResizeObserver?.disconnect();

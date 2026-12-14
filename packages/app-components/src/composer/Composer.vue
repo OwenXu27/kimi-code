@@ -71,7 +71,7 @@ import { MANAGED_KIMI_CODE_PROVIDER_ID, type AppModel, type ReadRequestOptions, 
 import type { QuickModelMenuAction, QuickModelMenuPayload } from '@moonshot-ai/app-core/quick-model-menu';
 import { analyzeLeadingSlashCommand, basename, buildSlashItems, formatShortcutText, formatTokens, providerDisplayName, type SlashCommand } from '@moonshot-ai/app-core/lib';
 import { placeholderText } from '@moonshot-ai/app-core/lib';
-import { useAppearance, useContextInspector } from '@moonshot-ai/app-core/composables';
+import { useContextInspector, useFontPrefs } from '@moonshot-ai/app-core/composables';
 import type { IconName } from '@moonshot-ai/app-ui/icons';
 import type { PermissionMode, ToolMedia, TurnAttachment } from '@moonshot-ai/app-core/client/types';
 import {
@@ -3012,7 +3012,8 @@ onUnmounted(() => {
   toolbarLabelObserver?.disconnect();
   toolbarLabelObserver = null;
 });
-const { fontScale } = useAppearance();
+const { fontPrefs } = useFontPrefs();
+const uiFontSize = computed(() => fontPrefs.value.ui.size);
 const hostSetupId = computed(() => {
   const hostId = client.visibleWorkspace?.value?.hostId;
   if (hostId === undefined || hostsStore().displayState(hostId) !== 'ready') return undefined;
@@ -3086,7 +3087,7 @@ watch(
     gateVerdict,
     hostSetupId,
     () => models.value?.length,
-    fontScale,
+    uiFontSize,
     locale,
   ],
   () => {
@@ -3401,7 +3402,7 @@ watch(
     () => models.value?.length,
     () => recentModelsSnapshot.value.length,
     locale,
-    fontScale,
+    uiFontSize,
   ],
   () => {
     if (dropdownOpen.value && !isMobile.value) void nextTick(clampModelMenuToViewport);
