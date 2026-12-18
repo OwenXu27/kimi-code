@@ -1829,3 +1829,10 @@ a.mention-folder {
   --content-font-size: calc(15px + var(--md-shift));
   --content-line-height: round(calc(var(--content-font-size) * 1.6), 1px);
 }
+
+:root[data-theme-switching],
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
