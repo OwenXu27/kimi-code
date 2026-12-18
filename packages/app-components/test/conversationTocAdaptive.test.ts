@@ -197,13 +197,13 @@ describe('ConversationToc adaptive layout', () => {
     expect(container.querySelector('.toc-directory')).not.toBeNull();
     nav()!.dispatchEvent(new MouseEvent('mouseleave'));
     await nextTick();
-    expect(container.querySelector('.toc-directory')).toBeNull();
+    await vi.waitFor(() => expect(container.querySelector('.toc-directory')).toBeNull());
     rows()[0]!.focus();
     await nextTick();
     expect(container.querySelectorAll('.toc-title')).toHaveLength(3);
     rows()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await nextTick();
-    expect(container.querySelector('.toc-directory')).toBeNull();
+    await vi.waitFor(() => expect(container.querySelector('.toc-directory')).toBeNull());
     expect(rows()[0]!.getAttribute('aria-expanded')).toBe('false');
   });
 
@@ -389,7 +389,7 @@ describe('ConversationToc adaptive layout', () => {
     expect(container.querySelector('.toc-directory')).not.toBeNull();
     sessionId.value = 'session-b';
     await nextTick();
-    expect(container.querySelector('.toc-directory')).toBeNull();
+    await vi.waitFor(() => expect(container.querySelector('.toc-directory')).toBeNull());
     expect(rows()[0]!.getAttribute('aria-expanded')).toBe('false');
   });
 
@@ -402,7 +402,7 @@ describe('ConversationToc adaptive layout', () => {
     expect(container.querySelector('.toc-directory')).not.toBeNull();
     container.querySelector<HTMLButtonElement>('.toc-link')!.blur();
     await nextTick();
-    expect(container.querySelector('.toc-directory')).toBeNull();
+    await vi.waitFor(() => expect(container.querySelector('.toc-directory')).toBeNull());
   });
 
   it('steps aside while a wide table is expanded', async () => {
